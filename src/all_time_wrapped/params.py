@@ -41,9 +41,10 @@ class ScoreParams:
 
 @dataclass
 class Likert:
-    recency: int = 1  # Q1: older (-5) ... newer (+5) Wrappeds define my taste
-    top_focus: int = 1  # Q2: all ranks equal (-5) ... top songs much more important (+5)
-    spread: int = 2  # Q3: artists = top-top songs (-5) ... spread over many songs (+5)
+    # Defaults (2, 0, 0) give the standard numbers d = 0.9, p = 1.5, q = 0.5.
+    recency: int = 2  # Q1: older (-5) ... newer (+5) Wrappeds define my taste
+    top_focus: int = 0  # Q2: all ranks equal (-5) ... top songs much more important (+5)
+    spread: int = 0  # Q3: artists = top-top songs (-5) ... spread over many songs (+5)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -84,27 +85,31 @@ QUESTIONS = [
 ]
 
 
-def decay_from_recency(x: int) -> float:
-    """Each step towards 'newer' multiplies the yearly carry-over by 0.9.
+def _between(x: int, low: float, mid: float, high: float) -> float:
+    """Uniform steps from -5 (low) to 0 (mid) and from 0 to +5 (high)."""
+    x = max(-5, min(5, int(x)))
+    value = mid + (mid - low) * x / 5 if x <= 0 else mid + (high - mid) * x / 5
+    return round(value, 6)
 
-    0 -> 1.0 (plain sum), +1 -> 0.9 (default), +5 -> 0.59, -5 -> 1.69 (older years grow).
+
+def decay_from_recency(x: int) -> float:
+    """Decay factor d for songs and artists.
+
+    -5 -> 1.75 (older Wrappeds count much more), 0 -> 1.0 (plain sum),
+    +2 -> 0.9 (default), +5 -> 0.75 (newer Wrappeds count much more).
+    Steps of 0.15 on the 'older' side and 0.05 on the 'newer' side.
     """
-    return round(0.9**x, 6)
+    return _between(x, 1.75, 1.0, 0.75)
 
 
 def exponent_from_top_focus(x: int) -> float:
-    """-5 -> 0 (every rank worth the same), 0 -> 1 (linear), +1 -> 1.5 (default), +5 -> 3.5."""
-    return round(1 + x / 5, 6) if x <= 0 else round(1 + 0.5 * x, 6)
+    """Rank exponent p: -5 -> 1.0, 0 -> 1.5 (default), +5 -> 2.0 (steps of 0.1)."""
+    return _between(x, 1.0, 1.5, 2.0)
 
 
 def q_from_spread(x: int) -> float:
-    """Exponent q in I = T x n^q.
-
-    -5 -> -1 (I = T / n: only the average song quality counts),
-     0 ->  0 (I = T: plain sum),
-    +2 -> 0.5 (default), +5 -> 1.25 (many songs in a year count strongly).
-    """
-    return round(x / 5, 6) if x <= 0 else round(0.25 * x, 6)
+    """Artist exponent q in I = T x n^q: -5 -> 0.0, 0 -> 0.5 (default), +5 -> 1.0 (steps of 0.1)."""
+    return _between(x, 0.0, 0.5, 1.0)
 
 
 def likert_to_params(likert: Likert, base: ScoreParams | None = None) -> ScoreParams:

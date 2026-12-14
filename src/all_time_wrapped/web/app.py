@@ -185,6 +185,7 @@ def get_state() -> dict:
     st = state()
     pls = st.storage.load_playlists(st.profile)
     likert, params = st.settings()
+    params_source = (st.storage.load_settings(st.profile)[1] or {}).get("source", "likert")
     with st._lock:
         job = asdict(st.job)
     return {
@@ -199,6 +200,7 @@ def get_state() -> dict:
         "last_playlist": st.last_playlist,
         "likert": likert.to_dict(),
         "params": params.to_dict(),
+        "params_source": params_source,
         "questions": QUESTIONS,
         "years_expected": config.wrapped_years(),
         "playlist_name": config.PLAYLIST_NAME,
@@ -349,7 +351,8 @@ def analysis(body: AnalysisIn) -> JSONResponse:
         a = compute(st.storage, st.profile, params)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    st.storage.save_settings(st.profile, likert.to_dict(), params.to_dict())
+    # remember whether d, p, q came from the answers or were set by hand ("advanced")
+    st.storage.save_settings(st.profile, likert.to_dict(), {**params.to_dict(), "source": body.source})
     return JSONResponse(_analysis_json(a, likert))
 
 

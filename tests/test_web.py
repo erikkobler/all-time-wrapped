@@ -30,8 +30,8 @@ def test_state(client):
 
 def test_analysis_from_likert_and_params(client):
     r = client.post("/api/analysis", json={"likert": {"recency": 0, "top_focus": 0, "spread": 0}, "source": "likert"}).json()
-    assert r["params"]["decay"] == 1.0 and r["params"]["exponent_p"] == 1.0
-    assert r["songs"][0]["title"] == "B" and r["songs"][0]["total"] == pytest.approx(199)
+    assert r["params"]["decay"] == 1.0 and r["params"]["exponent_p"] == 1.5 and r["params"]["artist_exp_q"] == 0.5
+    assert r["songs"][0]["title"] == "B" and r["songs"][0]["total"] == pytest.approx(99**1.5 + 100**1.5)
     assert set(r["song_cum"]) == {str(s["id"]) for s in r["songs"]}
     # settings are saved and used as given with source=params
     r2 = client.post("/api/analysis", json={"params": {**r["params"], "song_year_formula": 2}, "source": "params"}).json()
@@ -52,3 +52,12 @@ def test_spotify_actions_need_login(client):
     assert client.post("/api/discover").status_code == 400
     assert client.post("/api/playlist", json={}).status_code == 400
     assert client.get("/").status_code == 200
+
+
+def test_params_source_is_remembered(client):
+    client.post("/api/analysis", json={"likert": {"recency": 2, "top_focus": 0, "spread": 0}, "source": "likert"})
+    assert client.get("/api/state").json()["params_source"] == "likert"
+    p = client.get("/api/state").json()["params"]
+    client.post("/api/analysis", json={"params": {**p, "decay": 0.5}, "source": "params"})
+    s = client.get("/api/state").json()
+    assert s["params_source"] == "params" and s["params"]["decay"] == 0.5

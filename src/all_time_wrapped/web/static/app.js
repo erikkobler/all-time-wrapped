@@ -222,7 +222,7 @@ function startPlaylist() {
 }
 
 function bind() {
-  $("#profile-select").addEventListener("change", (e) => act(async () => { await api("/api/profile", { name: e.target.value }); A = null; songSel = artistSel = null; $("#questions").innerHTML = ""; await refresh(); loadAnalysis("params"); }));
+  $("#profile-select").addEventListener("change", (e) => act(async () => { await api("/api/profile", { name: e.target.value }); A = null; songSel = artistSel = null; $("#questions").innerHTML = ""; await refresh(); loadAnalysis(S.params_source === "params" ? "params" : "likert"); }));
   $("#profile-add").addEventListener("click", () => act(async () => { const n = $("#profile-new").value.trim(); if (!n) return; await api("/api/profile", { name: n }); $("#profile-new").value = ""; A = null; $("#results").classList.add("hidden"); $("#no-data").classList.remove("hidden"); }));
   $("#btn-key").addEventListener("click", () => act(async () => { $("#claude-status").textContent = "Checking…"; await api("/api/llm", { api_key: $("#api-key").value }); $("#api-key").value = ""; }));
   $("#btn-login").addEventListener("click", () => act(() => api("/api/spotify/login", {})));
@@ -277,4 +277,5 @@ function bind() {
 }
 
 bind();
-refresh().then(() => loadAnalysis("params"));
+// numbers follow the answers, unless they were last set by hand under "advanced"
+refresh().then(() => loadAnalysis(S && S.params_source === "params" ? "params" : "likert"));

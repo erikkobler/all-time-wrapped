@@ -134,13 +134,13 @@ followed by the same aggregations as for songs (default: decay with *d*).
 Answers are on an 11-point scale from −5 to +5. They set the numbers *d*, *p* and *q*; the
 formulas stay as chosen.
 
-| Question | sets | −5 | 0 | +1 | +2 | +5 |
-|---|---|---|---|---|---|---|
-| 1. Do older or newer Wrappeds define your taste more accurately? | decay *d* = 0.9^x (songs and artists) | 1.69 (older count more) | 1.0 (sum) | **0.9** | 0.81 | 0.59 |
-| 2. Are your yearly top favourites much more important than lower-ranked songs? | rank exponent *p* | 0 (all equal) | 1 (linear) | **1.5** | 2 | 3.5 |
-| 3. Are top artists defined by top-top songs or by spread over many songs? | artist exponent *q* | −1 (average only) | 0 (sum) | 0.25 | **0.5** | 1.25 |
+| Question | sets | −5 | 0 | +5 | steps |
+|---|---|---|---|---|---|
+| 1. Do older or newer Wrappeds define your taste more accurately? | decay *d* (songs and artists) | 1.75 (older count more) | 1.0 (plain sum) | 0.75 (newer count more) | 0.15 per step below 0, 0.05 above |
+| 2. Are your yearly top favourites much more important than lower-ranked songs? | rank exponent *p* | 1.0 | 1.5 | 2.0 | 0.1 |
+| 3. Are top artists defined by top-top songs or by spread over many songs? | artist exponent *q* | 0.0 (plain sum) | 0.5 | 1.0 | 0.1 |
 
-Bold = default answers (1, 1, 2), which reproduce the workbook's settings. In the web app,
+Default answers are **+2, 0, 0**, which give the standard numbers d = 0.9, p = 1.5 and q = 0.5. In the web app,
 the formulas and all numbers can also be changed directly ("advanced").
 
 ## Privacy

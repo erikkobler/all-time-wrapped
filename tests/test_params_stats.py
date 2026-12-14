@@ -18,9 +18,10 @@ def test_default_answers_give_default_numbers():
 @pytest.mark.parametrize(
     "likert, expected",
     [
-        (Likert(0, 0, 0), (1.0, 1.0, 0.0)),
-        (Likert(5, 5, 5), (0.9**5, 3.5, 1.25)),
-        (Likert(-5, -5, -5), (0.9**-5, 0.0, -1.0)),
+        (Likert(0, 0, 0), (1.0, 1.5, 0.5)),
+        (Likert(5, 5, 5), (0.75, 2.0, 1.0)),
+        (Likert(-5, -5, -5), (1.75, 1.0, 0.0)),
+        (Likert(-2, 3, -1), (1.3, 1.8, 0.4)),
     ],
 )
 def test_likert_extremes(likert, expected):
@@ -32,7 +33,7 @@ def test_likert_keeps_formulas_and_clamps():
     base = ScoreParams(song_year_formula=3, artist_agg_formula=1)
     p = likert_to_params(Likert.from_dict({"recency": 9, "top_focus": -2.4, "spread": None}), base)
     assert p.song_year_formula == 3 and p.artist_agg_formula == 1
-    assert p.decay == pytest.approx(0.9**5)
+    assert p.decay == pytest.approx(0.75)  # 9 is clamped to +5
 
 
 def test_params_roundtrip():
