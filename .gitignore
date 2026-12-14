@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+.pytest_cache/
+.DS_Store
+
+# Personal listening data never belongs in the repo
+*.xlsx
+*.sqlite3
+.all-time-wrapped/
+reports/

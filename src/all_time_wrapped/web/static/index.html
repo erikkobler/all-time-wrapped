@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>all-time-wrapped</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" href="data:,">
+<script src="/plotly.min.js" charset="utf-8"></script>
+</head>
+<body>
+<header>
+  <h1>all-time-wrapped</h1>
+  <div class="profile">
+    Profile
+    <select id="profile-select"></select>
+    <input id="profile-new" placeholder="new profile" size="12">
+    <button id="profile-add" class="small">Add</button>
+  </div>
+</header>
+
+<div id="jobbar" class="jobbar hidden">
+  <div class="jobtext"><span id="job-msg"></span></div>
+  <div class="bar"><div id="job-fill"></div></div>
+</div>
+
+<main>
+  <!-- 1 Claude -->
+  <section class="card" id="sec-claude">
+    <h2><span class="step">1</span> Connect Claude</h2>
+    <p class="muted">Claude finds your Wrapped playlists among Spotify's search results. Your Anthropic API key stays in this
+      program's memory and is never saved. You can skip this: simple rules are used instead.</p>
+    <div class="row">
+      <input id="api-key" type="password" placeholder="Anthropic API key (sk-ant-…)" autocomplete="off" size="40">
+      <button id="btn-key">Connect</button>
+      <span id="claude-status" class="status"></span>
+    </div>
+  </section>
+
+  <!-- 2 Spotify -->
+  <section class="card" id="sec-spotify">
+    <h2><span class="step">2</span> Your Wrappeds from Spotify</h2>
+    <p class="muted">A separate browser window opens on this computer with Spotify's own login page. Sign in there —
+      this app never sees your password. The songs are then stored permanently on this computer
+      (<span id="data-path"></span>). Spotify is signed out after the playlist is created, after 30 idle minutes, or whenever you click “Sign out”.</p>
+    <div class="row">
+      <button id="btn-login">Sign in to Spotify</button>
+      <button id="btn-discover" disabled>Find my Wrappeds</button>
+      <button id="btn-logout" class="secondary" disabled>Sign out</button>
+      <span id="spotify-status" class="status"></span>
+    </div>
+
+    <div id="discovery" class="hidden">
+      <h3>Found playlists — check, change or add links, then read them</h3>
+      <table id="disc-table">
+        <thead><tr><th></th><th>Year</th><th>Playlist</th><th>Songs</th><th>Found by</th><th>Link</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="row">
+        <input id="add-year" type="number" placeholder="year" style="width:80px">
+        <input id="add-link" placeholder="playlist link (for a missing year)" size="50">
+        <button id="btn-add-link" class="small">Add</button>
+      </div>
+      <button id="btn-scrape">Read selected playlists</button>
+    </div>
+
+    <h3>Stored data</h3>
+    <table id="stored-table">
+      <thead><tr><th>Year</th><th>Playlist</th><th>Songs</th><th>Read on</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="muted"><a href="/api/data.csv">Download all stored songs (CSV)</a></p>
+  </section>
+
+  <!-- 3 Taste -->
+  <section class="card" id="sec-taste">
+    <h2><span class="step">3</span> Your taste</h2>
+    <div id="questions"></div>
+    <p id="mapping" class="muted mono"></p>
+    <details>
+      <summary>Formulas and numbers (advanced)</summary>
+      <p class="muted">Moving a slider above overwrites d, p and q. Changes here are used as they are.</p>
+      <div class="grid2" id="advanced"></div>
+      <button id="btn-apply-adv" class="small">Apply</button>
+    </details>
+  </section>
+
+  <!-- 4 Results -->
+  <section class="card" id="sec-results">
+    <h2><span class="step">4</span> Results</h2>
+    <div id="no-data" class="muted">No data yet — read your Wrappeds in step 2.</div>
+    <div id="results" class="hidden">
+      <div class="tabs">
+        <button data-tab="t-songs" class="tab active">Top songs</button>
+        <button data-tab="t-artists" class="tab">Top artists</button>
+        <button data-tab="t-lines" class="tab">Over the years</button>
+        <button data-tab="t-dist" class="tab">Frequency distribution</button>
+      </div>
+      <div id="t-songs" class="tabpane">
+        <input id="song-filter" placeholder="filter songs…" size="30">
+        <div class="scroll"><table id="songs-table"><thead><tr><th>#</th><th>Title</th><th>Artists</th><th>Score</th><th>Years</th><th>In years</th><th>Ranks</th></tr></thead><tbody></tbody></table></div>
+      </div>
+      <div id="t-artists" class="tabpane hidden">
+        <input id="artist-filter" placeholder="filter artists…" size="30">
+        <div class="scroll"><table id="artists-table"><thead><tr><th>#</th><th>Artist</th><th>Score</th><th>Songs</th><th>Entries</th></tr></thead><tbody></tbody></table></div>
+      </div>
+      <div id="t-lines" class="tabpane hidden">
+        <h3>Songs (up to 10)</h3>
+        <div class="row"><input id="song-pick" list="song-list" placeholder="add a song…" size="50"><datalist id="song-list"></datalist>
+          <button id="song-reset" class="small secondary">Top 10</button></div>
+        <div id="song-chips" class="chips"></div>
+        <div class="plots"><div id="plot-song-year" class="plot"></div><div id="plot-song-cum" class="plot"></div></div>
+        <h3>Artists (up to 10)</h3>
+        <div class="row"><input id="artist-pick" list="artist-list" placeholder="add an artist…" size="40"><datalist id="artist-list"></datalist>
+          <button id="artist-reset" class="small secondary">Top 10</button></div>
+        <div id="artist-chips" class="chips"></div>
+        <div class="plots"><div id="plot-artist-year" class="plot"></div><div id="plot-artist-cum" class="plot"></div></div>
+      </div>
+      <div id="t-dist" class="tabpane hidden">
+        <p id="dist-info" class="muted"></p>
+        <div id="plot-dist" class="plot wide"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 Playlist -->
+  <section class="card" id="sec-playlist">
+    <h2><span class="step">5</span> Create the playlist</h2>
+    <p>Puts your top <b id="pl-count">100</b> songs into a new <b>private</b> playlist “<span id="pl-name"></span>” on your Spotify account,
+      then signs out of Spotify.</p>
+    <label id="pl-prev-wrap" class="hidden"><input type="checkbox" id="pl-prev"> Delete the <span id="pl-prev-n"></span> earlier all-time-wrapped playlist(s) created by this app first</label>
+    <div class="row">
+      <button id="btn-playlist">Confirm and create playlist</button>
+      <a href="/api/links.txt" target="_blank">or just get the song links</a>
+    </div>
+    <p id="pl-result"></p>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
