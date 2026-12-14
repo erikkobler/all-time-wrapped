@@ -6,6 +6,8 @@ import asyncio
 import datetime as _dt
 import logging
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 from playwright.async_api import Browser, BrowserContext, Page, Playwright, async_playwright
@@ -19,6 +21,49 @@ HOME_URL = "https://open.spotify.com/"
 LOGOUT_URL = "https://accounts.spotify.com/logout"
 
 _REJECT_COOKIES = re.compile(r"^(reject all|alle ablehnen|tout refuser|rechazar todo|rifiuta tutto)$", re.I)
+
+
+# Browsers tried in this order. Chrome and Edge are the user's installed browsers
+# (a fresh, temporary profile is used – their normal profile is not touched).
+# None = Playwright's own Chromium, downloaded automatically the first time it is needed.
+BROWSER_ORDER: list[str | None] = ["chrome", "msedge", None]
+BROWSER_NAMES = {"chrome": "Google Chrome", "msedge": "Microsoft Edge", "chromium": "Chromium", None: "Chromium (downloaded by the app)"}
+_LAUNCH_ARGS = ["--disable-blink-features=AutomationControlled"]
+
+
+def install_chromium() -> None:
+    """Downloads Playwright's Chromium (about 150 MB, once)."""
+    log.info("Downloading Chromium for Playwright …")
+    subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=True)
+
+
+async def launch_browser(pw: Playwright, channel: str | None = None, headless: bool = False) -> tuple[Browser, str]:
+    """Starts the first browser that works: ATW_BROWSER_CHANNEL if set, else Chrome, Edge, own Chromium."""
+    order = [channel] if channel else BROWSER_ORDER
+    errors = []
+    for ch in order:
+        try:
+            kwargs = {"headless": headless, "args": _LAUNCH_ARGS}
+            if ch:
+                kwargs["channel"] = ch
+            return await pw.chromium.launch(**kwargs), BROWSER_NAMES.get(ch, ch)
+        except Exception as exc:  # noqa: BLE001 - not installed / not allowed: try the next one
+            errors.append(f"{ch or 'chromium'}: {str(exc).splitlines()[0]}")
+    if None in order:
+        await asyncio.to_thread(install_chromium)
+        return await pw.chromium.launch(headless=headless, args=_LAUNCH_ARGS), BROWSER_NAMES[None]
+    raise RuntimeError("No usable browser found. " + " | ".join(errors))
+
+
+async def find_browser(headless: bool = True) -> str:
+    """Checks (and if necessary installs) the browser the app will use; returns its name."""
+    pw = await async_playwright().start()
+    try:
+        browser, name = await launch_browser(pw, config.BROWSER_CHANNEL, headless=headless)
+        await browser.close()
+        return name
+    finally:
+        await pw.stop()
 
 
 class LoginCancelled(RuntimeError):
@@ -41,6 +86,7 @@ class SpotifySession:
         self.page: Page | None = None
         self.logged_in = False
         self.display_name: str | None = None
+        self.browser_name: str | None = None
 
     # ------------------------------------------------------------------ lifecycle
     @property
@@ -52,10 +98,7 @@ class SpotifySession:
             return self.page  # type: ignore[return-value]
         await self.close()
         self._pw = await async_playwright().start()
-        kwargs: dict = {"headless": self.headless, "args": ["--disable-blink-features=AutomationControlled"]}
-        if self.channel:
-            kwargs["channel"] = self.channel
-        self.browser = await self._pw.chromium.launch(**kwargs)
+        self.browser, self.browser_name = await launch_browser(self._pw, self.channel, self.headless)
         self.context = await self.browser.new_context(locale="en-US", viewport={"width": 1400, "height": 900})
         self.page = await self.context.new_page()
         return self.page

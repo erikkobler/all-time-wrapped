@@ -4,6 +4,8 @@
     all-time-wrapped web             start the web app (GUI) in your browser
     all-time-wrapped import-excel F  import the original Excel workbook as data
     all-time-wrapped export          write the stored songs to a CSV file
+    all-time-wrapped setup-browser   find (or download) the browser used for Spotify
+    all-time-wrapped shortcut        put a start shortcut on the desktop
 """
 
 from __future__ import annotations
@@ -108,6 +110,7 @@ def _ask_likert(current: Likert) -> Likert:
     console.rule("Your taste (−5 … +5)")
     for q in QUESTIONS:
         console.print(f"\n[bold]{q['text']}[/]")
+        console.print(f"  [italic]“{q['left']}”[/]  ⟷  [italic]“{q['right']}”[/]")
         console.print(f"  −5 = {q['low']}   ·   0 = {q['mid']}   ·   +5 = {q['high']}")
         val = IntPrompt.ask("  Your answer", default=getattr(out, q["key"]), choices=[str(i) for i in range(-5, 6)], show_choices=False)
         setattr(out, q["key"], val)
@@ -300,6 +303,23 @@ def cmd_export(profile: str, out: str | None) -> int:
     return 0
 
 
+def cmd_setup_browser() -> int:
+    from .spotify.session import find_browser
+
+    with console.status("Looking for a browser for the Spotify login (downloads one the first time if needed)…"):
+        name = asyncio.run(find_browser())
+    console.print(f"[green]Browser ready:[/] {name}")
+    return 0
+
+
+def cmd_shortcut() -> int:
+    from .desktop import create_shortcut
+
+    path = create_shortcut()
+    console.print(f"[green]Shortcut created:[/] {path}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="all-time-wrapped", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd")
@@ -314,7 +334,14 @@ def main(argv: list[str] | None = None) -> int:
     p_exp = sub.add_parser("export", help="export stored songs as CSV")
     p_exp.add_argument("--profile", default="me")
     p_exp.add_argument("--out")
+    sub.add_parser("setup-browser", help="find (or download) the browser used for the Spotify login")
+    sub.add_parser("shortcut", help="put a start shortcut on the desktop")
     args = parser.parse_args(argv)
+
+    if args.cmd == "setup-browser":
+        return cmd_setup_browser()
+    if args.cmd == "shortcut":
+        return cmd_shortcut()
 
     if args.cmd == "web":
         from .web.app import serve

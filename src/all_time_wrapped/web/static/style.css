@@ -35,6 +35,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .likert { display: grid; grid-template-columns: repeat(11, 1fr); gap: 4px; max-width: 720px; }
 .likert label { text-align: center; font-size: 12px; cursor: pointer; }
 .likert input { display: block; margin: 0 auto 2px; }
+.poles { display: flex; justify-content: space-between; gap: 24px; max-width: 720px; font-size: 13.5px; font-style: italic; margin-bottom: 6px; }
+.poles span:last-child { text-align: right; }
 .anchors { display: flex; justify-content: space-between; max-width: 720px; font-size: 12px; color: var(--muted); }
 .grid2 { display: grid; grid-template-columns: 220px 1fr; gap: 6px 12px; align-items: center; margin: 10px 0; font-size: 13.5px; }
 .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }

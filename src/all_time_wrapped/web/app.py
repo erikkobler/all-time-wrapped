@@ -398,12 +398,27 @@ def data_csv() -> PlainTextResponse:
     return PlainTextResponse("\ufeff" + buf.getvalue(), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="all-time-wrapped-{st.profile}.csv"'})
 
 
+def _port_in_use(port: int) -> bool:
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(0.5)
+        return sock.connect_ex((config.WEB_HOST, port)) == 0
+
+
 def serve(port: int = config.WEB_PORT, open_browser: bool = True) -> int:
     import uvicorn
 
     url = f"http://{config.WEB_HOST}:{port}/"
+    if _port_in_use(port):
+        # already running (e.g. the desktop shortcut was double-clicked twice): just show it
+        print(f"all-time-wrapped is already running at {url}")
+        if open_browser:
+            webbrowser.open(url)
+        return 0
     if open_browser:
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
-    print(f"all-time-wrapped is running at {url}  (Ctrl+C to stop)")
+    print(f"all-time-wrapped is running at {url}")
+    print("Keep this window open while you use the app. Close it (or press Ctrl+C) to stop.")
     uvicorn.run(app, host=config.WEB_HOST, port=port, log_level="warning")
     return 0

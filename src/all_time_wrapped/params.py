@@ -42,9 +42,9 @@ class ScoreParams:
 @dataclass
 class Likert:
     # Defaults (2, 0, 0) give the standard numbers d = 0.9, p = 1.5, q = 0.5.
-    recency: int = 2  # Q1: older (-5) ... newer (+5) Wrappeds define my taste
-    top_focus: int = 0  # Q2: all ranks equal (-5) ... top songs much more important (+5)
-    spread: int = 0  # Q3: artists = top-top songs (-5) ... spread over many songs (+5)
+    recency: int = 2  # Q1: older (-5) ... recent (+5) years better catch my taste
+    top_focus: int = 0  # Q2: all songs important (-5) ... top songs much more important (+5)
+    spread: int = 0  # Q3: favourite songs matter (-5) ... consistent artists matter (+5)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -63,24 +63,30 @@ class Likert:
 QUESTIONS = [
     {
         "key": "recency",
-        "text": "Do older or newer Spotify Wrappeds define your general taste of music more accurately?",
-        "low": "older much more important",
-        "mid": "neutral",
-        "high": "newer much more important",
+        "text": "What is more applicable to you?",
+        "left": "Older years better catch my taste of music",
+        "right": "Recent years better catch my taste of music",
+        "low": "older years are much more important",
+        "mid": "equally important",
+        "high": "recent years are much more important",
     },
     {
         "key": "top_focus",
-        "text": "Are your yearly top favourites (top 5 to top 10) much more important than your lower-ranked songs (top 80-100)?",
-        "low": "all songs equally important",
-        "mid": "top songs a little more important",
-        "high": "top songs much more important",
+        "text": "What is more important to your all-time-wrapped?",
+        "left": "Lower-ranked songs from each year should also be considered",
+        "right": "All the highest-ranked songs of a yearly Wrapped must appear in my all-time-wrapped",
+        "low": "all songs are important",
+        "mid": "top songs are a little more important",
+        "high": "top songs are much more important",
     },
     {
         "key": "spread",
-        "text": "Are your top artists rather defined by your top-top songs or by having multiple songs spread across your yearly Wrappeds?",
-        "low": "only top-top songs matter",
+        "text": "Which artists do you consider more important for your music taste?",
+        "left": "Artists that released one or two absolute favourite songs",
+        "right": "Artists that repeatedly release good songs",
+        "low": "favourite songs matter most",
         "mid": "both equally important",
-        "high": "spread is much more important",
+        "high": "consistent artists matter most",
     },
 ]
 

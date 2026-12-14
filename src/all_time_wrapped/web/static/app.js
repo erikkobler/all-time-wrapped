@@ -107,6 +107,7 @@ function renderQuestions(questions, likert) {
   $("#questions").innerHTML = questions.map((q) => `
     <div class="question" data-key="${q.key}">
       <div class="q">${esc(q.text)}</div>
+      <div class="poles"><span>“${esc(q.left)}”</span><span>“${esc(q.right)}”</span></div>
       <div class="likert">${[...Array(11).keys()].map((i) => i - 5).map((v) =>
         `<label><input type="radio" name="q-${q.key}" value="${v}" ${likert[q.key] === v ? "checked" : ""}>${v > 0 ? "+" + v : v}</label>`).join("")}</div>
       <div class="anchors"><span>−5 ${esc(q.low)}</span><span>0 ${esc(q.mid)}</span><span>+5 ${esc(q.high)}</span></div>
