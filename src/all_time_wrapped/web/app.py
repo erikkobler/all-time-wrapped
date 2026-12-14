@@ -392,7 +392,7 @@ def data_csv() -> PlainTextResponse:
     w.writerow(["year", "rank", "title", "artists", "album", "track_url"])
     for e in st.storage.load_entries(st.profile):
         w.writerow([e.year, e.rank, e.title, ", ".join(e.artists), e.album, f"https://open.spotify.com/track/{e.track_id}" if e.track_id else ""])
-    return PlainTextResponse(buf.getvalue(), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="all-time-wrapped-{st.profile}.csv"'})
+    return PlainTextResponse("\ufeff" + buf.getvalue(), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="all-time-wrapped-{st.profile}.csv"'})
 
 
 def serve(port: int = config.WEB_PORT, open_browser: bool = True) -> int:

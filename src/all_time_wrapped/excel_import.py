@@ -6,6 +6,7 @@ Artists in that sheet are joined with ', ', so they are split on ', ' here.
 
 from __future__ import annotations
 
+import warnings
 from collections import defaultdict
 from pathlib import Path
 
@@ -17,7 +18,9 @@ UNAVAILABLE = "(nicht mehr verfügbar)"
 
 
 def read_excel(path: str | Path, sheet: str | None = None) -> list[WrappedPlaylist]:
-    wb = load_workbook(path, read_only=True, data_only=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)  # data-validation extensions are irrelevant here
+        wb = load_workbook(path, read_only=True, data_only=True)
     ws = wb[sheet] if sheet else wb.worksheets[0]
     by_year: dict[int, list[Entry]] = defaultdict(list)
     for row in ws.iter_rows(min_row=2, values_only=True):

@@ -30,6 +30,13 @@ pip install -e .
 playwright install chromium         # the browser used for Spotify
 ```
 
+**Windows (PowerShell):** same steps, with `py -m venv .venv` and `.venv\Scripts\Activate.ps1`.
+If PowerShell refuses to run the activation script, run once
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. Run it natively in Windows, not inside WSL
+(the Spotify login needs a visible browser window). Keep the folder outside OneDrive so the
+`.venv` is not synced. Instead of downloading Chromium you can use the built-in Edge:
+`$env:ATW_BROWSER_CHANNEL="msedge"`.
+
 You also need an **Anthropic API key** (https://console.anthropic.com) for the step in which
 Claude identifies your Wrapped playlists. It is optional – without it, simple rules are used.
 

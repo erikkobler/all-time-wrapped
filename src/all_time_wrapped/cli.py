@@ -291,7 +291,7 @@ def cmd_export(profile: str, out: str | None) -> int:
     storage = Storage()
     entries = storage.load_entries(profile)
     path = Path(out or f"all-time-wrapped-{profile}.csv")
-    with path.open("w", newline="", encoding="utf-8") as fh:
+    with path.open("w", newline="", encoding="utf-8-sig") as fh:  # BOM: Excel on Windows reads UTF-8 correctly
         w = csv.writer(fh)
         w.writerow(["year", "rank", "title", "artists", "album", "track_url"])
         for e in entries:

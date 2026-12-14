@@ -44,7 +44,8 @@ def test_links_and_csv(client):
     links = client.get("/api/links.txt").text.split()
     assert links[0] == "https://open.spotify.com/track/" + "b" * 22
     csv_text = client.get("/api/data.csv").text
-    assert csv_text.splitlines()[0] == "year,rank,title,artists,album,track_url"
+    assert csv_text.startswith("\ufeff")  # BOM for Excel on Windows
+    assert csv_text.lstrip("\ufeff").splitlines()[0] == "year,rank,title,artists,album,track_url"
 
 
 def test_spotify_actions_need_login(client):
