@@ -57,7 +57,7 @@ def test_full_flow_against_mock(tmp_path):
     asyncio.run(_flow(tmp_path))
 
 
-def test_web_app_jobs_against_mock(tmp_path):
+def test_web_app_jobs_against_mock(tmp_path, monkeypatch):
     """The GUI's background jobs: login → discover → scrape → playlist (+ automatic sign-out)."""
     import time
 
@@ -65,7 +65,17 @@ def test_web_app_jobs_against_mock(tmp_path):
 
     from all_time_wrapped.web import app as webapp
 
+    from all_time_wrapped import config
+    from all_time_wrapped.sharing import ShareClient
+
+    from fake_supabase import FakeSupabase
+
+    monkeypatch.setattr(config, "SHARE_URL", "https://proj.supabase.co")
+    monkeypatch.setattr(config, "SHARE_KEY", "sb_publishable_abc")
+    monkeypatch.setattr(config, "SHARE_CONTACT", "x@example.org")
+    fake = FakeSupabase()
     st = webapp.AppState(Storage(tmp_path / "w.sqlite3"))
+    st.share_client = lambda: ShareClient(config.SHARE_URL, config.SHARE_KEY, transport=fake.transport())
     st.session = SpotifySession(headless=True, channel=CHANNEL)
     mock = MockSpotify()
 
@@ -99,9 +109,14 @@ def test_web_app_jobs_against_mock(tmp_path):
             disc = c.get("/api/state").json()["discovery"]
             sel = [{"year": d["year"], "playlist": d["playlist_id"]} for d in disc if d["playlist_id"]]
             assert len(sel) == 2
-            c.post("/api/scrape", json={"selections": sel})
+            assert c.post("/api/scrape", json={"selections": sel}).status_code == 400  # sharing question unanswered
+            c.post("/api/scrape", json={"selections": sel, "share": True})
             wait(c)
-            assert len(c.get("/api/state").json()["stored"]) == 2
+            state_now = c.get("/api/state").json()
+            assert len(state_now["stored"]) == 2
+            assert state_now["sharing"]["uploaded"] == [2019, 2020]
+            assert sorted(year for _, year in fake.entries) == [2019, 2020]
+            assert "Shared with the project" in state_now["job"]["message"]
             assert c.post("/api/analysis", json={"source": "likert"}).json()["playlist_count"] == 10
             c.post("/api/playlist", json={"delete_previous": False})
             wait(c)

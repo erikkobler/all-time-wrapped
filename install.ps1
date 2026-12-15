@@ -1,4 +1,4 @@
-# all-time-wrapped installer for Windows.
+# super-wrapped (all-time-wrapped) installer for Windows.
 #
 #   powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/erikkobler/all-time-wrapped/main/install.ps1 | iex"
 #
@@ -10,7 +10,7 @@
     $ref = if ($env:ATW_REF) { $env:ATW_REF } else { "main" }
     $src = "https://github.com/erikkobler/all-time-wrapped/archive/refs/heads/$ref.zip"
 
-    Write-Host "==> all-time-wrapped: installing (this takes a minute or two the first time)"
+    Write-Host "==> super-wrapped: installing (this takes a minute or two the first time)"
     if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
         $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
         if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
@@ -31,7 +31,7 @@
     if ($LASTEXITCODE -ne 0) { throw "No browser could be prepared for the Spotify login." }
     & $atw shortcut
 
-    Write-Host "==> Done. Next time, double-click 'all-time-wrapped' on your desktop."
-    Write-Host "==> Starting all-time-wrapped now (keep this window open; close it to stop the app)"
+    Write-Host "==> Done. Next time, double-click 'super-wrapped' on your desktop."
+    Write-Host "==> Starting super-wrapped now (keep this window open; close it to stop the app)"
     & $atw web
 }

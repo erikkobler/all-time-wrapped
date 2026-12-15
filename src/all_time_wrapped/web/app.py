@@ -30,6 +30,8 @@ from ..models import parse_playlist_id
 from ..params import QUESTIONS, Likert, ScoreParams, describe_mapping, likert_to_params
 from ..pipeline import compute, discover_wrappeds, publish_playlist, scrape_and_store, track_links
 from ..scoring import AGGREGATIONS, ARTIST_YEAR_FORMULAS, SONG_YEAR_FORMULAS, Analysis
+from ..sharing import ShareClient, Sharer, consent_text
+from ..sharing import status as share_status
 from ..spotify import SpotifySession
 from ..storage import Storage
 from .worker import BrowserWorker
@@ -64,8 +66,22 @@ class AppState:
         self.discovery: list[dict] = []
         self.last_playlist: dict | None = None
         self.last_spotify_use = time.time()
+        self.share_client: Callable[[], ShareClient] = ShareClient  # replaced in tests
         self._lock = threading.Lock()
         self.worker.submit(self._idle_watch())
+        threading.Thread(target=self.retry_uploads, daemon=True).start()
+
+    def retry_uploads(self) -> None:
+        """Uploads that failed earlier (e.g. offline) are sent again in the background."""
+        for profile in self.storage.list_profiles():
+            if not config.sharing_configured():
+                return
+            sharer = Sharer.active(self.storage, profile, self.share_client())
+            if sharer:
+                try:
+                    sharer.retry_pending()
+                except Exception:  # noqa: BLE001
+                    log.warning("Retrying uploads failed", exc_info=True)
 
     # ------------------------------------------------------------------ jobs
     def progress(self, done: int, total: int, msg: str) -> None:
@@ -134,8 +150,9 @@ async def lifespan(app: FastAPI):  # noqa: ARG001
             pass
 
 
-app = FastAPI(title="all-time-wrapped", lifespan=lifespan)
+app = FastAPI(title=config.APP_NAME, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+app.mount("/assets", StaticFiles(directory=Path(__file__).parent.parent / "assets"), name="assets")
 
 
 # ---------------------------------------------------------------------- models
@@ -154,6 +171,7 @@ class Selection(BaseModel):
 
 class ScrapeIn(BaseModel):
     selections: list[Selection]
+    share: bool | None = None  # answer to the sharing request (required when sharing is set up)
 
 
 class AnalysisIn(BaseModel):
@@ -206,6 +224,7 @@ def get_state() -> dict:
         "playlist_name": config.PLAYLIST_NAME,
         "top_n": config.TOP_N,
         "data_path": str(st.storage.path),
+        "sharing": {**share_status(st.storage, st.profile), "consent": consent_text() if config.sharing_configured() else None},
     }
 
 
@@ -296,10 +315,18 @@ def scrape(body: ScrapeIn) -> dict:
         selections.append((s.year, pid))
     if not selections:
         raise HTTPException(400, "Nothing selected.")
+    if config.sharing_configured() and body.share is None:
+        raise HTTPException(400, "Please answer the sharing request first.")
+    share = bool(body.share) and config.sharing_configured()
 
     async def job() -> None:
-        pls = await scrape_and_store(st.session, st.storage, st.profile, selections, progress=st.progress)
-        st.progress(len(pls), len(pls), f"Saved {sum(len(p.entries) for p in pls)} songs from {len(pls)} Wrappeds.")
+        sharer = await asyncio.to_thread(Sharer.consent, st.storage, st.profile, st.share_client()) if share else None
+        pls = await scrape_and_store(st.session, st.storage, st.profile, selections, progress=st.progress, sharer=sharer)
+        note = ""
+        if sharer:
+            pending = share_status(st.storage, st.profile)["pending"]
+            note = " Shared with the project." if not pending else f" Sharing of {', '.join(map(str, pending))} failed and will be retried."
+        st.progress(len(pls), len(pls), f"Saved {sum(len(p.entries) for p in pls)} songs from {len(pls)} Wrappeds.{note}")
 
     st.start_job("scrape", job)
     return {"ok": True}
@@ -379,6 +406,19 @@ def create_playlist(body: PlaylistIn) -> dict:
     return {"ok": True}
 
 
+@app.post("/api/share/withdraw")
+def share_withdraw() -> dict:
+    st = state()
+    sharer = Sharer.active(st.storage, st.profile, st.share_client()) if config.sharing_configured() else None
+    if sharer is None:
+        raise HTTPException(400, "Nothing is shared for this profile.")
+    try:
+        sharer.withdraw()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, f"Could not reach the project database, nothing was changed. Please try again later. ({exc})") from exc
+    return {"ok": True}
+
+
 @app.get("/api/links.txt")
 def links() -> PlainTextResponse:
     st = state()
@@ -412,13 +452,13 @@ def serve(port: int = config.WEB_PORT, open_browser: bool = True) -> int:
     url = f"http://{config.WEB_HOST}:{port}/"
     if _port_in_use(port):
         # already running (e.g. the desktop shortcut was double-clicked twice): just show it
-        print(f"all-time-wrapped is already running at {url}")
+        print(f"{config.APP_NAME} is already running at {url}")
         if open_browser:
             webbrowser.open(url)
         return 0
     if open_browser:
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
-    print(f"all-time-wrapped is running at {url}")
+    print(f"{config.APP_NAME} {config.APP_SUBTITLE} is running at {url}")
     print("Keep this window open while you use the app. Close it (or press Ctrl+C) to stop.")
     uvicorn.run(app, host=config.WEB_HOST, port=port, log_level="warning")
     return 0

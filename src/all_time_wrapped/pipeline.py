@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import asdict, dataclass
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 
 from . import config
 from .llm import ClaudeHelper, heuristic_pick
@@ -17,6 +17,9 @@ from .spotify.playlist import PlaylistResult, create_playlist_with_tracks, delet
 from .spotify.scrape import read_header, scrape_playlist
 from .spotify.session import SpotifySession
 from .storage import Storage
+
+if TYPE_CHECKING:
+    from .sharing import Sharer
 
 log = logging.getLogger(__name__)
 
@@ -91,16 +94,26 @@ async def scrape_and_store(
     profile: str,
     selections: list[tuple[int | None, str]],
     progress: Progress = _noop,
+    sharer: "Sharer | None" = None,
 ) -> list[WrappedPlaylist]:
-    """Reads each selected playlist and saves it permanently (replacing that year)."""
+    """Reads each selected playlist and saves it permanently (replacing that year).
+
+    With ``sharer`` (the user agreed to share), every playlist is uploaded right after it
+    has been read, so what has been read is shared even if the app is closed half-way.
+    """
     done: list[WrappedPlaylist] = []
     messages: list[str] = []
     for i, (year, pid) in enumerate(selections, start=1):
         progress(i - 1, len(selections), f"Reading {year or pid}")
         pl = await scrape_playlist(session, pid, year, log_fn=messages.append)
         storage.save_playlist(profile, pl)
+        msg = messages[-1] if messages else f"{pl.year} done"
+        if sharer is not None:
+            progress(i - 1, len(selections), f"{msg} · sharing…")
+            ok = await asyncio.to_thread(sharer.upload, pl)
+            msg += " · shared" if ok else " · sharing failed, will retry"
         done.append(pl)
-        progress(i, len(selections), messages[-1] if messages else f"{pl.year} done")
+        progress(i, len(selections), msg)
     return done
 
 

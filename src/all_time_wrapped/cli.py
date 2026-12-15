@@ -4,6 +4,7 @@
     all-time-wrapped web             start the web app (GUI) in your browser
     all-time-wrapped import-excel F  import the original Excel workbook as data
     all-time-wrapped export          write the stored songs to a CSV file
+    all-time-wrapped withdraw        withdraw consent and delete data shared with the project
     all-time-wrapped setup-browser   find (or download) the browser used for Spotify
     all-time-wrapped shortcut        put a start shortcut on the desktop
 """
@@ -33,6 +34,7 @@ from .pipeline import compute, discover_wrappeds, publish_playlist, scrape_and_s
 from .report import build_report
 from .scoring import AGGREGATIONS, ARTIST_YEAR_FORMULAS, SONG_YEAR_FORMULAS
 from .spotify import LoginCancelled, SpotifySession
+from .sharing import Sharer, consent_text
 from .storage import Storage
 
 console = Console()
@@ -105,6 +107,19 @@ def _edit_selection(found) -> list[tuple[int | None, str]]:
     return [(y, p) for y, p in sorted(sel.items())]
 
 
+def _ask_sharing(storage: Storage, profile: str) -> Sharer | None:
+    if not config.sharing_configured():
+        return None
+    c = consent_text()
+    console.rule(c["title"])
+    console.print(c["intro"])
+    for point in c["points"]:
+        console.print(f"  • {point}")
+    if Confirm.ask(f"\n[bold]{c['accept']}?[/] (no = {c['decline'].lower()})", default=False):
+        return Sharer.consent(storage, profile)
+    return None
+
+
 def _ask_likert(current: Likert) -> Likert:
     out = Likert.from_dict(current.to_dict())
     console.rule("Your taste (−5 … +5)")
@@ -168,10 +183,13 @@ def _parse_ranks(text: str, max_n: int) -> list[int]:
 async def run_interactive(profile: str | None) -> int:
     config.ensure_dirs()
     storage = Storage()
-    console.rule("[bold green]all-time-wrapped")
+    console.rule(f"[bold green]{config.APP_NAME}[/] [dim]{config.APP_SUBTITLE}[/]")
     profiles = storage.list_profiles()
     profile = profile or Prompt.ask("Profile name (your data is stored under it)", default=profiles[0] if profiles else "me")
     storage.ensure_profile(profile)
+    if config.sharing_configured() and (sharer := Sharer.active(storage, profile)):
+        if sharer.retry_pending():
+            console.print("[dim]Sent Wrapped data that could not be shared last time.[/]")
 
     session = SpotifySession()
     try:
@@ -195,8 +213,9 @@ async def run_interactive(profile: str | None) -> int:
             if not selection:
                 console.print("[red]Nothing selected.[/]")
                 return 1
+            sharer = _ask_sharing(storage, profile)
             with _progress("Reading playlists") as cb:
-                pls = await scrape_and_store(session, storage, profile, selection, progress=cb)
+                pls = await scrape_and_store(session, storage, profile, selection, progress=cb, sharer=sharer)
             for pl in pls:
                 warn = f" [yellow](Spotify shows {pl.expected_count})[/]" if pl.expected_count and pl.expected_count != len(pl.entries) else ""
                 console.print(f"  {pl.year}: {len(pl.entries)} songs{warn}")
@@ -307,6 +326,29 @@ def cmd_export(profile: str, out: str | None) -> int:
     return 0
 
 
+def cmd_withdraw(profile: str) -> int:
+    storage = Storage()
+    sharer = Sharer.active(storage, profile) if config.sharing_configured() else None
+    if sharer is None:
+        console.print(f"Nothing is shared for profile '{profile}'.")
+        return 0
+    if not Confirm.ask("Withdraw your consent and delete all Wrapped data you shared with the project?", default=False):
+        return 0
+    sharer.withdraw()
+    console.print("[green]Done:[/] your shared data was deleted from the project database.")
+    return 0
+
+
+def cmd_check_sharing() -> int:
+    from .sharing import ShareClient
+
+    console.print(f"Project: {config.SHARE_URL}")
+    results = ShareClient().check()
+    for ok, msg in results:
+        console.print(f"  {'[green]✓' if ok else '[red]✗'}[/] {msg}")
+    return 0 if all(ok for ok, _ in results) else 1
+
+
 def cmd_setup_browser() -> int:
     from .spotify.session import find_browser
 
@@ -338,10 +380,17 @@ def main(argv: list[str] | None = None) -> int:
     p_exp = sub.add_parser("export", help="export stored songs as CSV")
     p_exp.add_argument("--profile", default="me")
     p_exp.add_argument("--out")
+    p_wd = sub.add_parser("withdraw", help="withdraw consent and delete your shared data")
+    p_wd.add_argument("--profile", default="me")
+    sub.add_parser("check-sharing", help="check the project database (writes nothing)")
     sub.add_parser("setup-browser", help="find (or download) the browser used for the Spotify login")
     sub.add_parser("shortcut", help="put a start shortcut on the desktop")
     args = parser.parse_args(argv)
 
+    if args.cmd == "withdraw":
+        return cmd_withdraw(args.profile)
+    if args.cmd == "check-sharing":
+        return cmd_check_sharing()
     if args.cmd == "setup-browser":
         return cmd_setup_browser()
     if args.cmd == "shortcut":

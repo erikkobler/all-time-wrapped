@@ -68,6 +68,7 @@ function render() {
     ? S.stored.map((p) => `<tr><td>${p.year}</td><td>${esc(p.title)}</td><td class="num">${p.scraped_count}${p.expected_count && p.expected_count !== p.scraped_count ? ` <span class="status err">(Spotify: ${p.expected_count})</span>` : ""}</td><td>${esc((p.scraped_at || "").replace("T", " "))}</td></tr>`).join("")
     : `<tr><td colspan="4" class="muted">Nothing stored for this profile yet.</td></tr>`;
   renderDiscovery();
+  renderShare();
   // playlist section
   $("#pl-name").textContent = S.playlist_name;
   const prev = S.created_playlists.length;
@@ -100,6 +101,42 @@ function discRow(d) {
     <td class="num">${d.expected ?? ""}</td>
     <td>${esc(d.by)}${d.reason ? ` <span class="muted" title="${esc(d.reason)}">ⓘ</span>` : ""}</td>
     <td><input class="disc-link" value="${esc(link)}" size="48"> ${link ? `<a href="${link}" target="_blank">open</a>` : ""}</td></tr>`;
+}
+
+// ------------------------------------------------------------------ sharing
+function askConsent(c) {
+  // resolves true (share), false (read without sharing) or null (cancel)
+  return new Promise((resolve) => {
+    $("#consent-title").textContent = c.title;
+    $("#consent-intro").textContent = c.intro;
+    $("#consent-points").innerHTML = c.points.map((p) => `<li>${esc(p)}</li>`).join("");
+    $("#consent-accept").textContent = c.accept;
+    $("#consent-decline").textContent = c.decline;
+    const modal = $("#consent-modal");
+    modal.classList.remove("hidden");
+    const done = (v) => { modal.classList.add("hidden"); ["#consent-accept", "#consent-decline", "#consent-cancel"].forEach((id) => { $(id).onclick = null; }); resolve(v); };
+    $("#consent-accept").onclick = () => done(true);
+    $("#consent-decline").onclick = () => done(false);
+    $("#consent-cancel").onclick = () => done(null);
+  });
+}
+
+function renderShare() {
+  const sh = S.sharing, box = $("#share-status");
+  box.classList.toggle("hidden", !sh.configured);
+  if (!sh.configured) return;
+  const date = (t) => (t || "").slice(0, 10);
+  if (sh.active) {
+    box.innerHTML = `<b>Shared with the project</b> since ${esc(date(sh.consented_at))}` +
+      (sh.uploaded.length ? ` · years shared: ${sh.uploaded.join(", ")}` : "") +
+      (sh.pending.length ? ` · <span class="status err">waiting to be sent: ${sh.pending.join(", ")}</span>` : "") +
+      ` <button id="btn-withdraw" class="small secondary">Withdraw and delete my shared data</button>` +
+      `<div class="muted">Your random ID (for questions to the project): <code>${esc(sh.participant_id)}</code></div>`;
+  } else if (sh.withdrawn_at) {
+    box.innerHTML = `You withdrew your consent on ${esc(date(sh.withdrawn_at))}; the data you had shared was deleted.`;
+  } else {
+    box.innerHTML = "You have not shared any data with the project. You are asked each time you read playlists.";
+  }
 }
 
 // -------------------------------------------------------------------- taste
@@ -305,12 +342,22 @@ function bind() {
     $("#discovery").classList.remove("hidden");
     $("#add-year").value = $("#add-link").value = "";
   });
-  $("#btn-scrape").addEventListener("click", () => {
+  $("#btn-scrape").addEventListener("click", async () => {
     const selections = [...document.querySelectorAll("#disc-table tbody tr")]
       .filter((tr) => tr.querySelector("input[type=checkbox]").checked && tr.querySelector(".disc-link").value.trim())
       .map((tr) => ({ year: Number(tr.dataset.year), playlist: tr.querySelector(".disc-link").value.trim() }));
     if (!selections.length) return alert("Nothing selected.");
-    act(() => api("/api/scrape", { selections }));
+    let share = null;
+    if (S.sharing.configured) {
+      share = await askConsent(S.sharing.consent);
+      if (share === null) return; // cancelled
+    }
+    act(() => api("/api/scrape", { selections, share }));
+  });
+  $("#share-status").addEventListener("click", (e) => {
+    if (e.target.id !== "btn-withdraw") return;
+    if (!confirm("Withdraw your consent and delete all Wrapped data you shared with the project?")) return;
+    act(() => api("/api/share/withdraw", {}));
   });
   $("#btn-apply-adv").addEventListener("click", () => loadAnalysis("params"));
   document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {

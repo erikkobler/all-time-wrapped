@@ -61,3 +61,31 @@ def test_params_source_is_remembered(client):
     client.post("/api/analysis", json={"params": {**p, "decay": 0.5}, "source": "params"})
     s = client.get("/api/state").json()
     assert s["params_source"] == "params" and s["params"]["decay"] == 0.5
+
+
+def test_sharing_state_and_withdraw(client, monkeypatch):
+    from all_time_wrapped import config
+    from all_time_wrapped.sharing import ShareClient, Sharer
+    from all_time_wrapped.web import app as webapp
+
+    from fake_supabase import FakeSupabase
+
+    assert client.get("/api/state").json()["sharing"]["configured"] is False
+    monkeypatch.setattr(config, "SHARE_URL", "https://proj.supabase.co")
+    monkeypatch.setattr(config, "SHARE_KEY", "sb_publishable_abc")
+    monkeypatch.setattr(config, "SHARE_CONTACT", "x@example.org")
+    fake = FakeSupabase()
+    webapp.STATE.share_client = lambda: ShareClient(config.SHARE_URL, config.SHARE_KEY, transport=fake.transport())
+    s = client.get("/api/state").json()["sharing"]
+    assert s["configured"] and not s["active"] and "x@example.org" in " ".join(s["consent"]["points"])
+    assert client.post("/api/share/withdraw").status_code == 400
+    st = webapp.STATE
+    sharer = Sharer.consent(st.storage, "me", st.share_client())
+    sharer.upload(st.storage.load_playlist("me", 2020))
+    assert client.get("/api/state").json()["sharing"]["uploaded"] == [2020]
+    fake.online = False
+    assert client.post("/api/share/withdraw").status_code == 502  # nothing changed while offline
+    assert client.get("/api/state").json()["sharing"]["active"] is True
+    fake.online = True
+    assert client.post("/api/share/withdraw").json()["ok"] is True
+    assert fake.entries == {} and client.get("/api/state").json()["sharing"]["withdrawn_at"]

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>super-wrapped</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2a2236"/>
+      <stop offset="1" stop-color="#121016"/>
+    </linearGradient>
+    <linearGradient id="box" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3ddc84"/>
+      <stop offset="1" stop-color="#14a36b"/>
+    </linearGradient>
+    <linearGradient id="lid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6ef0a6"/>
+      <stop offset="1" stop-color="#2fc77d"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe08a"/>
+      <stop offset="1" stop-color="#ffb020"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- gift box -->
+  <rect x="120" y="250" width="272" height="168" rx="22" fill="url(#box)"/>
+  <rect x="100" y="196" width="312" height="68" rx="18" fill="url(#lid)"/>
+  <rect x="236" y="196" width="40" height="222" fill="url(#gold)"/>
+  <rect x="120" y="264" width="272" height="12" fill="#0b6b45" opacity="0.30"/>
+  <!-- bow -->
+  <path d="M256 196 C 214 150, 160 148, 168 178 C 174 200, 220 204, 256 196 Z" fill="url(#gold)"/>
+  <path d="M256 196 C 298 150, 352 148, 344 178 C 338 200, 292 204, 256 196 Z" fill="url(#gold)"/>
+  <circle cx="256" cy="194" r="16" fill="#ffc94a"/>
+  <!-- "super" sparkle -->
+  <path d="M398 92 L 410 128 L 446 140 L 410 152 L 398 188 L 386 152 L 350 140 L 386 128 Z" fill="#ffffff"/>
+  <path d="M120 104 L 127 124 L 147 131 L 127 138 L 120 158 L 113 138 L 93 131 L 113 124 Z" fill="#ffe08a" opacity="0.9"/>
+</svg>

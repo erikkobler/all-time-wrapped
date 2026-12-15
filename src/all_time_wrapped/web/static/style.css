@@ -3,6 +3,8 @@
 body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: var(--dark); background: #f6f7f6; }
 header { display: flex; justify-content: space-between; align-items: center; padding: 14px 28px; background: var(--dark); color: #fff; position: sticky; top: 0; z-index: 10; }
 header h1 { margin: 0; font-size: 22px; color: var(--green); }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand .by { color: #bbb; font-size: 13px; margin-top: 6px; }
 .profile { display: flex; gap: 6px; align-items: center; font-size: 14px; }
 main { max-width: 1180px; margin: 0 auto; padding: 18px; }
 .card { background: #fff; border-radius: 12px; padding: 18px 22px; margin-bottom: 18px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
@@ -64,3 +66,10 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .slider-ends span:last-child { text-align: right; }
 .small-note { font-size: 12px; margin-top: 14px; }
 @media (max-width: 900px) { .taste { grid-template-columns: 1fr; } }
+
+/* sharing */
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.modal-box { background: #fff; border-radius: 12px; padding: 22px 26px; max-width: 640px; max-height: 88vh; overflow: auto; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
+.modal-box h3 { margin-top: 0; }
+.modal-box li { font-size: 13.5px; margin-bottom: 6px; }
+.share-status { margin-top: 12px; padding: 10px 14px; border-radius: 8px; background: #f3f8f5; font-size: 13.5px; }
