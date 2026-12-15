@@ -63,9 +63,9 @@ def build_report(a: Analysis, likert: Likert, profile: str, song_ids=None, artis
     </ul>
     <p class="muted">{'<br>'.join(html.escape(s) for s in describe_mapping(likert))}</p>"""
     info = a.frequency_info
-    doc = f"""<!doctype html><html><head><meta charset="utf-8"><title>all-time-wrapped · {html.escape(profile)}</title>
+    doc = f"""<!doctype html><html><head><meta charset="utf-8"><title>super-wrapped · {html.escape(profile)}</title>
 <style>{_CSS}</style></head><body>
-<h1>all-time-wrapped</h1>
+<h1>super-wrapped <small style="color:#888;font-size:15px">by erk</small></h1>
 <p class="muted">Profile <b>{html.escape(profile)}</b> · {len(a.years)} years ({a.years[0]}–{a.years[-1]}) ·
 {len(a.songs)} songs · {len(a.artists)} artists · created {_dt.datetime.now():%Y-%m-%d %H:%M}</p>
 <h2>Settings</h2>{settings}

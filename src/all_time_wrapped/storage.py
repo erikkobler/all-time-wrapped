@@ -43,6 +43,21 @@ CREATE TABLE IF NOT EXISTS entries (
     track_id TEXT,
     PRIMARY KEY (profile, year, rank)
 );
+CREATE TABLE IF NOT EXISTS sharing (
+    profile TEXT PRIMARY KEY,
+    participant_id TEXT NOT NULL,
+    token TEXT NOT NULL,
+    consent_version TEXT,
+    consented_at TEXT,
+    withdrawn_at TEXT
+);
+CREATE TABLE IF NOT EXISTS share_uploads (
+    profile TEXT NOT NULL,
+    year INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    updated_at TEXT,
+    PRIMARY KEY (profile, year)
+);
 CREATE TABLE IF NOT EXISTS created_playlists (
     profile TEXT NOT NULL,
     playlist_id TEXT NOT NULL,
@@ -204,6 +219,43 @@ class Storage:
                 (profile, playlist_id),
             )
             self._con.commit()
+
+    def load_playlist(self, profile: str, year: int) -> WrappedPlaylist | None:
+        meta = next((p for p in self.load_playlists(profile) if p["year"] == year), None)
+        if meta is None:
+            return None
+        entries = [e for e in self.load_entries(profile) if e.year == year]
+        return WrappedPlaylist(year, meta["playlist_id"], meta["title"] or "", meta["expected_count"], entries)
+
+    # ------------------------------------------------------------------ sharing
+    def get_sharing(self, profile: str) -> dict | None:
+        with self._lock:
+            row = self._con.execute("SELECT * FROM sharing WHERE profile=?", (profile,)).fetchone()
+        return dict(row) if row else None
+
+    def set_sharing(self, profile: str, participant_id: str, token: str, consent_version: str) -> None:
+        with self._lock:
+            self._con.execute(
+                "INSERT OR REPLACE INTO sharing VALUES (?,?,?,?,?,NULL)",
+                (profile, participant_id, token, consent_version, _now()),
+            )
+            self._con.commit()
+
+    def mark_withdrawn(self, profile: str) -> None:
+        with self._lock:
+            self._con.execute("UPDATE sharing SET withdrawn_at=? WHERE profile=?", (_now(), profile))
+            self._con.execute("DELETE FROM share_uploads WHERE profile=?", (profile,))
+            self._con.commit()
+
+    def set_upload_state(self, profile: str, year: int, state: str) -> None:
+        with self._lock:
+            self._con.execute("INSERT OR REPLACE INTO share_uploads VALUES (?,?,?,?)", (profile, year, state, _now()))
+            self._con.commit()
+
+    def upload_states(self, profile: str) -> dict[int, str]:
+        with self._lock:
+            rows = self._con.execute("SELECT year, state FROM share_uploads WHERE profile=? ORDER BY year", (profile,)).fetchall()
+        return {r["year"]: r["state"] for r in rows}
 
     def close(self) -> None:
         with self._lock:

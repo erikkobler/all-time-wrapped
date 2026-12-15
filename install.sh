@@ -1,5 +1,5 @@
 #!/bin/sh
-# all-time-wrapped installer for macOS (and Linux).
+# super-wrapped (all-time-wrapped) installer for macOS (and Linux).
 #
 #   curl -LsSf https://raw.githubusercontent.com/erikkobler/all-time-wrapped/main/install.sh | sh
 #
@@ -11,7 +11,7 @@ set -e
 REF="${ATW_REF:-main}"
 SRC="https://github.com/erikkobler/all-time-wrapped/archive/refs/heads/${REF}.zip"
 
-echo "==> all-time-wrapped: installing (this takes a minute or two the first time)"
+echo "==> super-wrapped: installing (this takes a minute or two the first time)"
 if ! command -v uv >/dev/null 2>&1; then
   PATH="$HOME/.local/bin:$PATH"
   if ! command -v uv >/dev/null 2>&1; then
@@ -29,6 +29,6 @@ echo "==> Preparing the browser for the Spotify login"
 "$BIN/all-time-wrapped" setup-browser
 "$BIN/all-time-wrapped" shortcut
 
-echo "==> Done. Next time, double-click 'all-time-wrapped' on your desktop."
-echo "==> Starting all-time-wrapped now (keep this window open; close it to stop the app)"
+echo "==> Done. Next time, double-click 'super-wrapped' on your desktop."
+echo "==> Starting super-wrapped now (keep this window open; close it to stop the app)"
 "$BIN/all-time-wrapped" web

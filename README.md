@@ -1,6 +1,10 @@
-# all-time-wrapped
+<img src="src/all_time_wrapped/assets/icon.png" alt="" width="96" align="right">
+
+# super-wrapped <sub>by erk</sub>
 
 *Connect your Spotify and an LLM, and get a guided analysis of your all-time favourites on Spotify.*
+
+(The repository, the Python package and the command are called `all-time-wrapped`.)
 
 **Contents:** [1. What it is](#1-what-it-is) · [2. How to run it](#2-how-to-run-it) · [3. The concept](#3-the-concept)
 
@@ -12,7 +16,7 @@ Every December, Spotify gives you a *Wrapped* playlist with your most-played son
 year. After a few years you have a whole series of them – but no answer to the obvious
 question: **what are my favourite songs and artists of all time?**
 
-**all-time-wrapped** collects all your Wrapped playlists (2016 → today) and turns them into
+**super-wrapped** collects all your Wrapped playlists (2016 → today) and turns them into
 one all-time ranking of songs and artists. You decide what "all-time favourite" means to you
 by placing a point on a small 2D field and moving one slider – do recent years matter more than
 old ones? only the very top songs of each year, or the broad picture? artists with one or two big
@@ -64,13 +68,14 @@ The installer needs no administrator rights and no Python on your computer. It
 3. prepares a browser for the Spotify login – your Google Chrome or Microsoft Edge if you have
    one (with a separate, temporary profile; your own browser profile is not touched), otherwise
    it downloads a Chromium once,
-4. puts an **all-time-wrapped** shortcut on your desktop, and
+4. puts a **super-wrapped** shortcut (with icon) on your desktop, and
 5. starts the app in your browser.
 
-**Next time:** double-click **all-time-wrapped** on your desktop. A small window opens and the
+**Next time:** double-click **super-wrapped** on your desktop. A small window opens and the
 app appears in your browser; keep that window open while you use the app, close it to stop.
 **Update:** run the same line again. **Uninstall:** `uv tool uninstall all-time-wrapped`, delete
-the desktop shortcut, and delete the folder `.all-time-wrapped` in your home folder (your data).
+the super-wrapped shortcut on the desktop, and delete the folder `.all-time-wrapped` in your home
+folder (your data).
 
 ### Using the app
 
@@ -78,8 +83,9 @@ the desktop shortcut, and delete the folder `.all-time-wrapped` in your home fol
    step; your Wrapped playlists are then found by simple rules.
 2. **Your Wrappeds from Spotify.** A separate browser window opens on Spotify's own login page;
    you sign in there (the app never sees your password). The app finds your Wrapped playlists,
-   you check the list – and can paste links for years it missed – and the songs are read and
-   stored on your computer.
+   you check the list – and can paste links for years it missed. When you click *Read*, you are
+   asked whether you want to share your Wrapped data with the project (see below); then the songs
+   are read and stored on your computer.
 3. **Your taste.** Drag the point on the **song field** (left–right: older vs. recent years,
    up–down: top songs vs. all songs) and move the **artist slider** (one or two favourite songs vs.
    consistently good songs). The ranking updates right away; you can change it any time.
@@ -93,6 +99,22 @@ the desktop shortcut, and delete the folder `.all-time-wrapped` in your home fol
 small request per search, which costs a fraction of a cent. The key is kept in memory only and
 never saved.
 
+### Sharing your data with the project (optional)
+
+Each time you read your Wrapped playlists, super-wrapped asks whether you want to share them with
+the project for further analyses. Sharing is voluntary – the app works exactly the same without it.
+
+* **If you agree,** each playlist is sent right after it has been read: the rank, title, artists,
+  album and Spotify track ID of every song, a random ID created on your computer and the date of
+  your consent. Your Spotify login, name, e-mail and settings are never sent.
+* The data is stored in a non-public database in the EU (Supabase, Frankfurt), only the project
+  owner can see it, and results are only published in summarised form.
+* **Withdraw at any time** with *Withdraw and delete my shared data* in the app (or
+  `all-time-wrapped withdraw`): everything sent under your random ID is deleted.
+
+How the database is set up: [docs/sharing-setup.md](docs/sharing-setup.md) and
+[`supabase/setup.sql`](supabase/setup.sql).
+
 ### Good to know
 
 * **Work or university computers** sometimes block programs started from your user folder
@@ -101,7 +123,7 @@ never saved.
 * **Privacy.** Spotify password: typed only into Spotify's own page. Anthropic API key: kept in
   memory, never written to disk; only the search results for "Your Top Songs ‹year›" (playlist
   ids, titles, subtitles) are sent to Claude – no listening data. Listening data: stored in
-  `~/.all-time-wrapped/data.sqlite3`, nothing is uploaded. Spotify is signed out after the
+  `~/.all-time-wrapped/data.sqlite3`; it only leaves your computer if you agree to share it (see above). Spotify is signed out after the
   playlist is created, after 30 idle minutes, or when you click "Sign out".
 * **Why a browser and not the Spotify API?** Spotify's Web API no longer returns Spotify-owned
   playlists such as Wrapped to developer apps, and developer apps are limited to five
@@ -128,6 +150,7 @@ ATW_EXCEL_FIXTURE=path/to/spotify_wrappeds.xlsx pytest   # also cross-check agai
 | `all-time-wrapped` | the same process as an interactive command-line script with an HTML report |
 | `all-time-wrapped import-excel FILE` | import data from the original Excel workbook (no Spotify needed) |
 | `all-time-wrapped export` | stored songs as CSV |
+| `all-time-wrapped withdraw` | withdraw consent and delete the data you shared |
 | `all-time-wrapped setup-browser` / `shortcut` | prepare the browser / create the desktop shortcut |
 
 | Variable | Default | |
@@ -138,6 +161,7 @@ ATW_EXCEL_FIXTURE=path/to/spotify_wrappeds.xlsx pytest   # also cross-check agai
 | `ATW_BROWSER_CHANNEL` | Chrome → Edge → own Chromium | force a browser, e.g. `msedge` |
 | `ATW_PLAYLIST_NAME` | `all-time-wrapped` | name of the created playlist |
 | `ATW_PORT` | `8765` | web app port |
+| `ATW_SHARE_URL` / `ATW_SHARE_KEY` / `ATW_SHARE_CONTACT` | see `config.py` | project database for sharing (sharing is off while one is empty) |
 
 ---
 
