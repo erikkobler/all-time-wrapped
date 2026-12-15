@@ -22,7 +22,7 @@ from pathlib import Path
 
 from rich.console import Console
 from rich.progress import BarColumn, Progress, TextColumn
-from rich.prompt import Confirm, IntPrompt, Prompt
+from rich.prompt import Confirm, FloatPrompt, IntPrompt, Prompt
 from rich.table import Table
 
 from . import config
@@ -112,8 +112,12 @@ def _ask_likert(current: Likert) -> Likert:
         console.print(f"\n[bold]{q['text']}[/]")
         console.print(f"  [italic]“{q['left']}”[/]  ⟷  [italic]“{q['right']}”[/]")
         console.print(f"  −5 = {q['low']}   ·   0 = {q['mid']}   ·   +5 = {q['high']}")
-        val = IntPrompt.ask("  Your answer", default=getattr(out, q["key"]), choices=[str(i) for i in range(-5, 6)], show_choices=False)
-        setattr(out, q["key"], val)
+        while True:
+            val = FloatPrompt.ask("  Your answer (−5 … +5, decimals allowed)", default=getattr(out, q["key"]))
+            if -5 <= val <= 5:
+                break
+            console.print("  [red]Please enter a number from −5 to +5.[/]")
+        setattr(out, q["key"], round(val, 1))
     return out
 
 

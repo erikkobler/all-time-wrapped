@@ -14,9 +14,9 @@ question: **what are my favourite songs and artists of all time?**
 
 **all-time-wrapped** collects all your Wrapped playlists (2016 → today) and turns them into
 one all-time ranking of songs and artists. You decide what "all-time favourite" means to you
-by answering three short questions – do recent years matter more than old ones? only the very
-top songs of each year, or the broad picture? artists with one or two big hits, or artists who
-deliver again and again? You see how your favourites developed over the years, and once you
+by placing a point on a small 2D field and moving one slider – do recent years matter more than
+old ones? only the very top songs of each year, or the broad picture? artists with one or two big
+hits, or artists who deliver again and again? You see how your favourites developed over the years, and once you
 are happy with the result, your **top 100 songs are put into a private playlist called
 `all-time-wrapped`** on your Spotify account.
 
@@ -80,7 +80,9 @@ the desktop shortcut, and delete the folder `.all-time-wrapped` in your home fol
    you sign in there (the app never sees your password). The app finds your Wrapped playlists,
    you check the list – and can paste links for years it missed – and the songs are read and
    stored on your computer.
-3. **Your taste.** Answer three questions on a scale from −5 to +5 (you can change them any time).
+3. **Your taste.** Drag the point on the **song field** (left–right: older vs. recent years,
+   up–down: top songs vs. all songs) and move the **artist slider** (one or two favourite songs vs.
+   consistently good songs). The ranking updates right away; you can change it any time.
 4. **Results.** Your top songs and artists, how they developed over the years (choose up to 10
    songs and 10 artists), and how often songs appear in several Wrappeds.
 5. **Create the playlist.** After you confirm, the private playlist `all-time-wrapped` is created
@@ -184,18 +186,21 @@ artists with one or two big favourites.
 **Step 2 – aggregation over the years (time-weighting)** works exactly as for songs, with the
 same factor $d$.
 
-### From three questions to the parameters
+### From your taste to the parameters
 
-Each question is answered on an 11-point scale from −5 to +5. The answers set $d$, $p$ and $q$
-in uniform steps on each side of 0.
+In the web app, the song score is set with one 2D field and the artist score with one slider;
+both run from −5 to +5 (the terminal version asks the same as three questions). The positions
+set $d$, $p$ and $q$ in uniform steps on each side of 0.
 
-| Question | Statements at both ends | sets | −5 | 0 | +5 |
+| Control | Ends | sets | −5 | 0 | +5 |
 |---|---|---|---|---|---|
-| **What is more applicable to you?** | "Older years better catch my taste of music" ⟷ "Recent years better catch my taste of music" | decay $d$ | 1.75 | 1.0 | 0.75 |
-| **What is more important to your all-time-wrapped?** | "Lower-ranked songs from each year should also be considered" ⟷ "All the highest-ranked songs of a yearly Wrapped must appear in my all-time-wrapped" | rank exponent $p$ | 1.0 | 1.5 | 2.0 |
-| **Which artists do you consider more important for your music taste?** | "Artists that released one or two absolute favourite songs" ⟷ "Artists that repeatedly release good songs" | artist exponent $q$ | 0.0 | 0.5 | 1.0 |
+| **Song field, left–right** (time) | older years count more ⟷ recent years count more | decay $d$ | 1.75 | 1.0 | 0.75 |
+| **Song field, down–up** (top songs) | lower-ranked songs count as well ⟷ top songs of each year count much more | rank exponent $p$ | 1.0 | 1.5 | 2.0 |
+| **Artist slider** | one or two absolute favourite songs ⟷ consistently good songs | artist exponent $q$ | 0.0 | 0.5 | 1.0 |
 
-The defaults (+2, 0, 0) give $d = 0.9$, $p = 1.5$ and $q = 0.5$.
+The song field only changes the song ranking (and, through $d$ and the song scores, the artists);
+the artist slider only changes the artist ranking. The default position (time +2, top 0, artist 0)
+gives $d = 0.9$, $p = 1.5$ and $q = 0.5$.
 
 ### Alternative formulas
 
