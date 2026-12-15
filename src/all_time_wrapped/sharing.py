@@ -61,7 +61,9 @@ class ShareClient:
     """Calls the three functions of supabase/setup.sql through Supabase's REST interface."""
 
     def __init__(self, url: str = "", key: str = "", transport: httpx.BaseTransport | None = None):
-        url = url or config.SHARE_URL
+        url = (url or config.SHARE_URL).rstrip("/")
+        if url.endswith("/rest/v1"):  # accept the REST endpoint as well as the project URL
+            url = url[: -len("/rest/v1")]
         key = key or config.SHARE_KEY
         headers = {"apikey": key, "Content-Type": "application/json"}
         if not key.startswith("sb_"):  # legacy anon JWT keys also go into Authorization
@@ -87,6 +89,35 @@ class ShareClient:
 
     def withdraw(self, participant_id: str, token: str) -> bool:
         return bool(self._rpc("withdraw_participant", {"p_id": participant_id, "p_token": token}))
+
+    def check(self) -> list[tuple[bool, str]]:
+        """Checks the project without writing anything: reachable, key valid, setup.sql run, tables closed."""
+        out: list[tuple[bool, str]] = []
+        try:
+            r = self._http.post("/rpc/submit_playlist", json={
+                "p_id": "00000000-0000-4000-8000-000000000000", "p_token": "check", "p_year": 2020, "p_entries": [],
+            })
+        except httpx.HTTPError as exc:
+            return [(False, f"Project not reachable: {exc}")]
+        body = r.text
+        if r.status_code == 400 and "unknown participant" in body:
+            out.append((True, "Project reachable, key accepted, functions from setup.sql installed"))
+        elif r.status_code in (401, 403) and "function" not in body:
+            out.append((False, f"Key not accepted (HTTP {r.status_code}): {body[:200]}"))
+        elif r.status_code == 404 or "Could not find the function" in body:
+            out.append((False, "Functions missing: run supabase/setup.sql in the SQL Editor"))
+        else:
+            out.append((False, f"Unexpected answer (HTTP {r.status_code}): {body[:200]}"))
+        r = self._http.get("/wrapped_entries", params={"select": "*", "limit": "1"})
+        if r.status_code == 200:
+            out.append((False, "DANGER: the table can be read with the public key – run supabase/setup.sql again"))
+        elif r.status_code in (401, 403) or "permission denied" in r.text:
+            out.append((True, "Tables closed: the public key cannot read any data"))
+        elif r.status_code == 404:
+            out.append((False, "Table wrapped_entries missing: run supabase/setup.sql in the SQL Editor"))
+        else:
+            out.append((False, f"Unexpected answer when reading the table (HTTP {r.status_code}): {r.text[:200]}"))
+        return out
 
 
 @dataclass

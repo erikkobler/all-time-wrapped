@@ -27,10 +27,10 @@ TOP_N = 100
 # --- Optional data sharing (off until all three values are set) -----------------------------
 # Supabase project URL and its *publishable* key (sb_publishable_...). The publishable key is
 # meant to be public: it can only call the functions defined in supabase/setup.sql.
-SHARE_URL = os.environ.get("ATW_SHARE_URL", "")
-SHARE_KEY = os.environ.get("ATW_SHARE_KEY", "")
+SHARE_URL = os.environ.get("ATW_SHARE_URL", "https://omtzrjbeozxjyzabsrrf.supabase.co")
+SHARE_KEY = os.environ.get("ATW_SHARE_KEY", "sb_publishable_A1KdxXJQbjseGhQ8vlVSuA_bedCJ45G")
 SHARE_OWNER = os.environ.get("ATW_SHARE_OWNER", "Erik Kobler")
-SHARE_CONTACT = os.environ.get("ATW_SHARE_CONTACT", "")
+SHARE_CONTACT = os.environ.get("ATW_SHARE_CONTACT", "erik.kobler@stud.plus.ac.at")
 SHARE_RETENTION = "until you withdraw your consent, at the latest 5 years after it was given"
 
 

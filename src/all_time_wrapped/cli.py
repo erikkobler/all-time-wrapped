@@ -339,6 +339,16 @@ def cmd_withdraw(profile: str) -> int:
     return 0
 
 
+def cmd_check_sharing() -> int:
+    from .sharing import ShareClient
+
+    console.print(f"Project: {config.SHARE_URL}")
+    results = ShareClient().check()
+    for ok, msg in results:
+        console.print(f"  {'[green]✓' if ok else '[red]✗'}[/] {msg}")
+    return 0 if all(ok for ok, _ in results) else 1
+
+
 def cmd_setup_browser() -> int:
     from .spotify.session import find_browser
 
@@ -372,12 +382,15 @@ def main(argv: list[str] | None = None) -> int:
     p_exp.add_argument("--out")
     p_wd = sub.add_parser("withdraw", help="withdraw consent and delete your shared data")
     p_wd.add_argument("--profile", default="me")
+    sub.add_parser("check-sharing", help="check the project database (writes nothing)")
     sub.add_parser("setup-browser", help="find (or download) the browser used for the Spotify login")
     sub.add_parser("shortcut", help="put a start shortcut on the desktop")
     args = parser.parse_args(argv)
 
     if args.cmd == "withdraw":
         return cmd_withdraw(args.profile)
+    if args.cmd == "check-sharing":
+        return cmd_check_sharing()
     if args.cmd == "setup-browser":
         return cmd_setup_browser()
     if args.cmd == "shortcut":

@@ -1,6 +1,15 @@
 import pytest
 
+from all_time_wrapped import config
 from all_time_wrapped.models import Entry
+
+
+@pytest.fixture(autouse=True)
+def _no_real_project_database(monkeypatch):
+    """Tests never talk to the real Supabase project; tests that need sharing set fake values."""
+    monkeypatch.setattr(config, "SHARE_URL", "")
+    monkeypatch.setattr(config, "SHARE_KEY", "")
+    monkeypatch.setattr(config, "SHARE_CONTACT", "")
 
 
 @pytest.fixture

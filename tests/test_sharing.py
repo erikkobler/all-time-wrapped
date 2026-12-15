@@ -98,3 +98,31 @@ def test_sharing_is_off_until_configured(monkeypatch):
     monkeypatch.setattr(config, "SHARE_KEY", "sb_publishable_abc")
     monkeypatch.setattr(config, "SHARE_CONTACT", "x@example.org")
     assert config.sharing_configured()
+
+
+def _client_answering(status_rpc, body_rpc, status_table, body_table):
+    import httpx
+
+    def handler(request):
+        if "/rpc/" in request.url.path:
+            return httpx.Response(status_rpc, text=body_rpc)
+        return httpx.Response(status_table, text=body_table)
+
+    return ShareClient("https://proj.supabase.co/rest/v1/", "sb_publishable_abc", transport=httpx.MockTransport(handler))
+
+
+def test_check_reports_a_correct_setup():
+    ok = _client_answering(400, '{"code":"P0001","message":"unknown participant"}', 401, '{"message":"permission denied for table wrapped_entries"}')
+    assert all(flag for flag, _ in ok.check())
+
+
+def test_check_finds_missing_setup_and_open_tables():
+    missing = _client_answering(404, '{"message":"Could not find the function public.submit_playlist"}', 404, "")
+    assert [flag for flag, _ in missing.check()] == [False, False]
+    open_table = _client_answering(400, "unknown participant", 200, "[]")
+    assert "DANGER" in open_table.check()[1][1]
+
+
+def test_rest_endpoint_url_is_accepted():
+    client = ShareClient("https://proj.supabase.co/rest/v1/", "sb_publishable_abc")
+    assert str(client._http.base_url).rstrip("/") == "https://proj.supabase.co/rest/v1"

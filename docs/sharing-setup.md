@@ -33,6 +33,14 @@ Put them, together with the contact e-mail shown in the consent text, into
 publishable key is designed to be public; it can only call the three functions above.
 Everyone who installs or updates super-wrapped from then on gets the sharing request.
 
+Check the result from your computer (writes nothing to the database):
+
+```
+all-time-wrapped check-sharing        # or: python -m all_time_wrapped.cli check-sharing
+```
+
+It should show two green ticks: functions installed, tables closed to the public key.
+
 ## 4. Looking at the data
 
 **Table Editor** shows `participants` and `wrapped_entries`; the **SQL Editor** can query and
