@@ -42,9 +42,10 @@ class ScoreParams:
 @dataclass
 class Likert:
     # Defaults (2, 0, 0) give the standard numbers d = 0.9, p = 1.5, q = 0.5.
-    recency: int = 2  # Q1: older (-5) ... recent (+5) years better catch my taste
-    top_focus: int = 0  # Q2: all songs important (-5) ... top songs much more important (+5)
-    spread: int = 0  # Q3: favourite songs matter (-5) ... consistent artists matter (+5)
+    # Any value from -5 to +5 (the web app's 2D field and slider give one decimal).
+    recency: float = 2.0  # x of the song field: older (-5) ... recent (+5) years better catch my taste
+    top_focus: float = 0.0  # y of the song field: all songs important (-5) ... top songs much more important (+5)
+    spread: float = 0.0  # artist slider: favourite songs matter (-5) ... consistent artists matter (+5)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -56,7 +57,7 @@ class Likert:
         out = cls()
         for f in fields(cls):
             if f.name in data and data[f.name] is not None:
-                setattr(out, f.name, max(-5, min(5, int(round(float(data[f.name]))))))
+                setattr(out, f.name, round(max(-5.0, min(5.0, float(data[f.name]))), 1))
         return out
 
 
@@ -91,14 +92,14 @@ QUESTIONS = [
 ]
 
 
-def _between(x: int, low: float, mid: float, high: float) -> float:
+def _between(x: float, low: float, mid: float, high: float) -> float:
     """Uniform steps from -5 (low) to 0 (mid) and from 0 to +5 (high)."""
-    x = max(-5, min(5, int(x)))
+    x = max(-5.0, min(5.0, float(x)))
     value = mid + (mid - low) * x / 5 if x <= 0 else mid + (high - mid) * x / 5
     return round(value, 6)
 
 
-def decay_from_recency(x: int) -> float:
+def decay_from_recency(x: float) -> float:
     """Decay factor d for songs and artists.
 
     -5 -> 1.75 (older Wrappeds count much more), 0 -> 1.0 (plain sum),
@@ -108,12 +109,12 @@ def decay_from_recency(x: int) -> float:
     return _between(x, 1.75, 1.0, 0.75)
 
 
-def exponent_from_top_focus(x: int) -> float:
+def exponent_from_top_focus(x: float) -> float:
     """Rank exponent p: -5 -> 1.0, 0 -> 1.5 (default), +5 -> 2.0 (steps of 0.1)."""
     return _between(x, 1.0, 1.5, 2.0)
 
 
-def q_from_spread(x: int) -> float:
+def q_from_spread(x: float) -> float:
     """Artist exponent q in I = T x n^q: -5 -> 0.0, 0 -> 0.5 (default), +5 -> 1.0 (steps of 0.1)."""
     return _between(x, 0.0, 0.5, 1.0)
 
@@ -131,7 +132,7 @@ def likert_to_params(likert: Likert, base: ScoreParams | None = None) -> ScorePa
 def describe_mapping(likert: Likert) -> list[str]:
     p = likert_to_params(likert)
     return [
-        f"Q1 = {likert.recency:+d}  ->  decay factor {p.decay:.3f} (songs and artists)",
-        f"Q2 = {likert.top_focus:+d}  ->  rank exponent p = {p.exponent_p:g}",
-        f"Q3 = {likert.spread:+d}  ->  artist exponent q = {p.artist_exp_q:g}",
+        f"time   = {likert.recency:+.1f}  ->  decay factor d = {p.decay:.3f} (songs and artists)",
+        f"top    = {likert.top_focus:+.1f}  ->  rank exponent p = {p.exponent_p:.2f}",
+        f"artist = {likert.spread:+.1f}  ->  artist exponent q = {p.artist_exp_q:.2f}",
     ]

@@ -77,3 +77,13 @@ def test_frequency_with_no_repeats_is_json_safe():
     df, info = frequency_distribution(pd.Series([1, 1, 1]), k_max=2)
     assert info["dispersion_ratio"] is None
     json.dumps(info, allow_nan=False)
+
+
+def test_continuous_positions_from_the_2d_field():
+    likert = Likert.from_dict({"recency": 2.37, "top_focus": -2.5, "spread": 1.5})
+    assert (likert.recency, likert.top_focus, likert.spread) == (2.4, -2.5, 1.5)
+    p = likert_to_params(likert)
+    assert p.decay == pytest.approx(1 - 0.25 * 2.4 / 5)
+    assert p.exponent_p == pytest.approx(1.25)
+    assert p.artist_exp_q == pytest.approx(0.65)
+    assert Likert.from_dict({"recency": -9.3}).recency == -5.0

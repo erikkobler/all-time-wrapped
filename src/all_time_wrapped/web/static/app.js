@@ -79,7 +79,7 @@ function render() {
       (l.failed ? `, ${l.failed} could not be added` : "") +
       (l.private === null ? ` · <span class="status err">please check that it is private</span>` : " · private") + ". Spotify is signed out.";
   }
-  if (!document.querySelector("#questions .question")) renderQuestions(S.questions, S.likert);
+  if (!document.querySelector("#questions .taste")) renderTaste(S.likert);
 }
 
 // --------------------------------------------------------------- discovery
@@ -102,26 +102,93 @@ function discRow(d) {
     <td><input class="disc-link" value="${esc(link)}" size="48"> ${link ? `<a href="${link}" target="_blank">open</a>` : ""}</td></tr>`;
 }
 
-// ---------------------------------------------------------------- questions
-function renderQuestions(questions, likert) {
-  $("#questions").innerHTML = questions.map((q) => `
-    <div class="question" data-key="${q.key}">
-      <div class="q">${esc(q.text)}</div>
-      <div class="poles"><span>“${esc(q.left)}”</span><span>“${esc(q.right)}”</span></div>
-      <div class="likert">${[...Array(11).keys()].map((i) => i - 5).map((v) =>
-        `<label><input type="radio" name="q-${q.key}" value="${v}" ${likert[q.key] === v ? "checked" : ""}>${v > 0 ? "+" + v : v}</label>`).join("")}</div>
-      <div class="anchors"><span>−5 ${esc(q.low)}</span><span>0 ${esc(q.mid)}</span><span>+5 ${esc(q.high)}</span></div>
-    </div>`).join("");
-  document.querySelectorAll("#questions input").forEach((el) => el.addEventListener("change", () => loadAnalysis("likert")));
+// -------------------------------------------------------------------- taste
+// Song score: one 2D field. x = time (older ... recent years), y = top songs (all songs ... top songs).
+// Artist score: one 1D slider. Values run from -5 to +5 like the former questions.
+const T = { x: 2, y: 0, spread: 0 };
+
+// same mapping as params.py (uniform steps on each side of 0)
+const between = (v, lo, mid, hi) => (v <= 0 ? mid + (mid - lo) * v / 5 : mid + (hi - mid) * v / 5);
+const clamp5 = (v) => Math.max(-5, Math.min(5, Math.round(v * 10) / 10));
+
+function renderTaste(likert) {
+  T.x = likert.recency; T.y = likert.top_focus; T.spread = likert.spread;
+  $("#questions").innerHTML = `
+  <div class="taste">
+    <div class="panel">
+      <h3>Song score</h3>
+      <p class="muted">Drag the point: which years and which songs define your all-time favourites?</p>
+      <div class="field-wrap">
+        <div class="axis-y top">top songs of each year count much more</div>
+        <div class="field-row">
+          <div class="axis-x left">older years count more</div>
+          <div id="field" class="field" tabindex="0" aria-label="Song score: time weighting (left/right) and top-song weighting (up/down)">
+            <div class="gl v"></div><div class="gl h"></div>
+            <div id="dot" class="dot"></div>
+          </div>
+          <div class="axis-x right">recent years count more</div>
+        </div>
+        <div class="axis-y bottom">lower-ranked songs count as well</div>
+      </div>
+      <div id="song-values" class="values"></div>
+    </div>
+    <div class="panel">
+      <h3>Artist score</h3>
+      <p class="muted">Which artists define your taste?</p>
+      <input id="spread" type="range" min="-5" max="5" step="0.1" value="${T.spread}">
+      <div class="slider-ends"><span>one or two absolute favourite songs</span><span>consistently good songs</span></div>
+      <div id="artist-values" class="values"></div>
+      <p class="muted small-note">Only affects the artist ranking, not the songs.</p>
+    </div>
+  </div>
+  <div class="row"><button id="taste-reset" class="small secondary">Reset to default</button></div>`;
+  bindTaste();
+  drawTaste();
+}
+
+function drawTaste() {
+  const dot = $("#dot");
+  if (!dot) return;
+  dot.style.left = ((T.x + 5) / 10) * 100 + "%";
+  dot.style.top = ((5 - T.y) / 10) * 100 + "%";
+  const d = between(T.x, 1.75, 1.0, 0.75), p = between(T.y, 1.0, 1.5, 2.0), q = between(T.spread, 0.0, 0.5, 1.0);
+  $("#song-values").innerHTML = `time ${T.x >= 0 ? "+" : ""}${T.x.toFixed(1)} → decay <b>d = ${d.toFixed(3)}</b> · top ${T.y >= 0 ? "+" : ""}${T.y.toFixed(1)} → rank exponent <b>p = ${p.toFixed(2)}</b>`;
+  $("#artist-values").innerHTML = `${T.spread >= 0 ? "+" : ""}${T.spread.toFixed(1)} → artist exponent <b>q = ${q.toFixed(2)}</b> <span class="muted">(artists also use d)</span>`;
+}
+
+let tasteTimer = null;
+function tasteChanged(now) {
+  drawTaste();
+  clearTimeout(tasteTimer);
+  tasteTimer = setTimeout(() => loadAnalysis("likert"), now ? 0 : 350);
+}
+
+function bindTaste() {
+  const field = $("#field");
+  const place = (ev) => {
+    const r = field.getBoundingClientRect();
+    T.x = clamp5(((ev.clientX - r.left) / r.width) * 10 - 5);
+    T.y = clamp5(5 - ((ev.clientY - r.top) / r.height) * 10);
+  };
+  let dragging = false;
+  field.addEventListener("pointerdown", (ev) => { dragging = true; field.setPointerCapture(ev.pointerId); place(ev); drawTaste(); });
+  field.addEventListener("pointermove", (ev) => { if (dragging) { place(ev); drawTaste(); } });
+  const end = () => { if (dragging) { dragging = false; tasteChanged(true); } };
+  field.addEventListener("pointerup", end);
+  field.addEventListener("pointercancel", end);
+  field.addEventListener("keydown", (ev) => {
+    const step = ev.shiftKey ? 1 : 0.5, k = ev.key;
+    if (k === "ArrowLeft") T.x = clamp5(T.x - step); else if (k === "ArrowRight") T.x = clamp5(T.x + step);
+    else if (k === "ArrowUp") T.y = clamp5(T.y + step); else if (k === "ArrowDown") T.y = clamp5(T.y - step);
+    else return;
+    ev.preventDefault(); tasteChanged(false);
+  });
+  $("#spread").addEventListener("input", (ev) => { T.spread = clamp5(Number(ev.target.value)); tasteChanged(false); });
+  $("#taste-reset").addEventListener("click", () => { T.x = 2; T.y = 0; T.spread = 0; $("#spread").value = 0; tasteChanged(true); });
 }
 
 function currentLikert() {
-  const out = {};
-  document.querySelectorAll("#questions .question").forEach((q) => {
-    const c = q.querySelector("input:checked");
-    out[q.dataset.key] = c ? Number(c.value) : 0;
-  });
-  return out;
+  return $("#field") ? { recency: T.x, top_focus: T.y, spread: T.spread } : {};
 }
 
 const ADV = [
