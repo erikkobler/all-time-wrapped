@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable
 
 from playwright.async_api import Locator, Page
@@ -30,6 +31,23 @@ _SAVE = re.compile(r"^(save|speichern)$", re.I)
 _DELETE = re.compile(r"^(delete|löschen)$", re.I)
 _DONT_ADD = re.compile(r"^(don't add|don’t add|nicht hinzufügen|skip)", re.I)
 _PLAYLIST_URL = re.compile(r"/playlist/([A-Za-z0-9]{22})")
+_LIB_SEARCH = re.compile(r"^(search in your library|in deiner bibliothek suchen)$", re.I)
+_CHOOSE_PHOTO = re.compile(r"(choose photo|change photo|edit photo|foto auswählen|foto ändern|bild auswählen)", re.I)
+COVER = Path(__file__).resolve().parent.parent / "assets" / "cover.jpg"
+
+# all of the user's playlists in the "Your Library" sidebar whose title equals the name
+_LIBRARY_MATCH_JS = r"""
+(name) => {
+  const want = name.trim().toLowerCase(), out = new Set();
+  document.querySelectorAll('[aria-labelledby*="listrow-title-spotify:playlist:"]').forEach(el => {
+    const m = (el.getAttribute('aria-labelledby') || '').match(/listrow-title-spotify:playlist:([A-Za-z0-9]{22})/);
+    if (!m) return;
+    const t = document.getElementById('listrow-title-spotify:playlist:' + m[1]);
+    if (t && t.textContent.trim().toLowerCase() === want) out.add(m[1]);
+  });
+  return [...out];
+}
+"""
 
 
 class PlaylistAutomationError(RuntimeError):
@@ -46,6 +64,8 @@ class PlaylistResult:
     added: int = 0
     failed: list[str] = field(default_factory=list)
     private: bool | None = None
+    cover: bool = False
+    settings_shared: bool = False
 
     @property
     def url(self) -> str:
@@ -120,7 +140,35 @@ async def create_empty_playlist(session: SpotifySession) -> str:
     return m.group(1)
 
 
-async def rename_playlist(session: SpotifySession, name: str) -> None:
+async def _upload_cover(session: SpotifySession, cover: Path) -> bool:
+    """Sets the playlist picture inside the open 'Edit details' dialog. Not fatal if it fails."""
+    page = session.page
+    assert page is not None
+    try:
+        file_input = page.locator('[role="dialog"] input[type="file"], input[type="file"][accept*="image"]')
+        if await file_input.count():
+            await file_input.first.set_input_files(str(cover))
+        else:
+            button = await _first_visible(
+                page.locator('[role="dialog"] [data-testid="edit-image-button"]'),
+                page.locator('[role="dialog"]').get_by_role("button", name=_CHOOSE_PHOTO),
+                timeout=2500,
+            )
+            if not button:
+                await _fail(session, "cover", "No way to choose a picture in 'Edit details'.")
+                return False
+            async with page.expect_file_chooser(timeout=6000) as chooser:
+                await button.click()
+            await (await chooser.value).set_files(str(cover))
+        await page.wait_for_timeout(2000)
+        return True
+    except Exception as exc:  # noqa: BLE001
+        await _fail(session, "cover", f"Setting the picture failed: {exc}")
+        return False
+
+
+async def edit_details(session: SpotifySession, name: str, cover: Path | None = None) -> bool:
+    """Renames the open playlist and sets its picture. Returns whether the picture was set."""
     page = session.page
     assert page is not None
     name_input = page.locator('[data-testid="playlist-edit-details-name-input"]')
@@ -138,6 +186,7 @@ async def rename_playlist(session: SpotifySession, name: str) -> None:
     if not field_:
         raise await _fail(session, "rename", "The 'Edit details' dialog did not open.")
     await field_.fill(name)
+    cover_ok = await _upload_cover(session, cover) if cover and cover.exists() else False
     save = await _first_visible(
         page.locator('[data-testid="playlist-edit-details-save-button"]'),
         page.locator('[role="dialog"]').get_by_role("button", name=_SAVE),
@@ -150,6 +199,37 @@ async def rename_playlist(session: SpotifySession, name: str) -> None:
         await page.locator("main h1").filter(has_text=name).first.wait_for(timeout=10_000)
     except Exception:  # noqa: BLE001
         raise await _fail(session, "rename", "The new name did not appear.")
+    return cover_ok
+
+
+async def find_playlists_by_name(session: SpotifySession, name: str) -> list[str]:
+    """Ids of the user's playlists called ``name`` (case-insensitive), via the library search."""
+    page = session.page
+    assert page is not None
+    await page.goto(HOME_URL, wait_until="domcontentloaded")
+    await page.wait_for_timeout(2500)
+    await session.dismiss_cookie_banner()
+    search = await _first_visible(
+        page.get_by_role("button", name=_LIB_SEARCH),
+        page.locator('[aria-label="Search in Your Library"], [aria-label="In deiner Bibliothek suchen"]'),
+        timeout=5000,
+    )
+    if search:
+        await search.click()
+        box = await _first_visible(
+            page.get_by_placeholder(_LIB_SEARCH),
+            page.locator('nav input[type="text"], nav input[type="search"], aside input[type="text"], aside input[type="search"]'),
+            timeout=4000,
+        )
+        if box:
+            await box.fill(name)
+            await page.wait_for_timeout(1500)
+    else:
+        await _fail(session, "library-search", "No 'Search in Your Library' button; only visible playlists are checked.")
+    try:
+        return await page.evaluate(_LIBRARY_MATCH_JS, name)
+    finally:
+        await page.keyboard.press("Escape")
 
 
 async def make_private(session: SpotifySession) -> bool | None:
@@ -240,12 +320,13 @@ async def create_playlist_with_tracks(
     name: str,
     track_ids: list[str],
     progress: Callable[[int, int, str], None] | None = None,
+    cover: Path | None = COVER,
 ) -> PlaylistResult:
     if progress:
         progress(0, len(track_ids), "Creating the playlist")
     pid = await create_empty_playlist(session)
-    await rename_playlist(session, name)
     result = PlaylistResult(playlist_id=pid, name=name)
+    result.cover = await edit_details(session, name, cover)
     result.private = await make_private(session)
     for i, tid in enumerate(track_ids, start=1):
         try:

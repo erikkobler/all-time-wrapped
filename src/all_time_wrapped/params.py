@@ -41,9 +41,9 @@ class ScoreParams:
 
 @dataclass
 class Likert:
-    # Defaults (2, 0, 0) give the standard numbers d = 0.9, p = 1.5, q = 0.5.
-    # Any value from -5 to +5 (the web app's 2D field and slider give one decimal).
-    recency: float = 2.0  # x of the song field: older (-5) ... recent (+5) years better catch my taste
+    # Defaults (+0.5556, 0, 0) give the standard numbers d = 0.9, p = 1.5, q = 0.5.
+    # Any value from -5 to +5 (four decimals are kept).
+    recency: float = 0.5556  # x of the song field: older (-5) ... recent (+5) years better catch my taste
     top_focus: float = 0.0  # y of the song field: all songs important (-5) ... top songs much more important (+5)
     spread: float = 0.0  # artist slider: favourite songs matter (-5) ... consistent artists matter (+5)
 
@@ -57,7 +57,7 @@ class Likert:
         out = cls()
         for f in fields(cls):
             if f.name in data and data[f.name] is not None:
-                setattr(out, f.name, round(max(-5.0, min(5.0, float(data[f.name]))), 1))
+                setattr(out, f.name, round(max(-5.0, min(5.0, float(data[f.name]))), 4))
         return out
 
 
@@ -100,23 +100,20 @@ def _between(x: float, low: float, mid: float, high: float) -> float:
 
 
 def decay_from_recency(x: float) -> float:
-    """Decay factor d for songs and artists.
-
-    -5 -> 1.75 (older Wrappeds count much more), 0 -> 1.0 (plain sum),
-    +2 -> 0.9 (default), +5 -> 0.75 (newer Wrappeds count much more).
-    Steps of 0.15 on the 'older' side and 0.05 on the 'newer' side.
-    """
-    return _between(x, 1.75, 1.0, 0.75)
+    """Decay factor d for songs and artists: -5 -> 1.9 (older Wrappeds count much more),
+    0 -> 1.0 (plain sum), +5 -> 0.1 (only recent Wrappeds count). Steps of 0.18; the default
+    position +0.5556 gives d = 0.9."""
+    return round(_between(x, 1.9, 1.0, 0.1), 3)
 
 
 def exponent_from_top_focus(x: float) -> float:
-    """Rank exponent p: -5 -> 1.0, 0 -> 1.5 (default), +5 -> 2.0 (steps of 0.1)."""
-    return _between(x, 1.0, 1.5, 2.0)
+    """Rank exponent p: -5 -> 1.0, 0 -> 1.5 (default), +5 -> 3.0 (steps of 0.1 below 0, 0.3 above)."""
+    return _between(x, 1.0, 1.5, 3.0)
 
 
 def q_from_spread(x: float) -> float:
-    """Artist exponent q in I = T x n^q: -5 -> 0.0, 0 -> 0.5 (default), +5 -> 1.0 (steps of 0.1)."""
-    return _between(x, 0.0, 0.5, 1.0)
+    """Artist exponent q in I = T x n^q: -5 -> 0.0, 0 -> 0.5 (default), +5 -> 1.5 (steps of 0.1 below 0, 0.2 above)."""
+    return _between(x, 0.0, 0.5, 1.5)
 
 
 def likert_to_params(likert: Likert, base: ScoreParams | None = None) -> ScoreParams:

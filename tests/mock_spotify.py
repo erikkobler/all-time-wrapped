@@ -30,6 +30,8 @@ class MockSpotify:
         self.added: list[str] = []
         self.deleted: list[str] = []
         self.logged_out = False
+        self.covers: list[str] = []
+        self.library: dict[str, str] = {}  # the user's own playlists: id -> name
 
     async def install(self, context) -> None:
         await context.route(re.compile(r"https://(accounts|open)\.spotify\.com/.*"), self._handle)
@@ -48,10 +50,15 @@ class MockSpotify:
             action = path.rsplit("/", 1)[1]
             if action == "rename":
                 self.playlist_name = unquote(re.search(r"name=([^&]*)", url).group(1))
+                self.library[NEW_ID] = self.playlist_name
+            elif action == "cover":
+                self.covers.append(NEW_ID)
             elif action == "private":
                 self.private = True
             elif action == "delete":
-                self.deleted.append(re.search(r"id=([^&]*)", url).group(1))
+                pid = re.search(r"id=([^&]*)", url).group(1)
+                self.deleted.append(pid)
+                self.library.pop(pid, None)
             return await route.fulfill(status=204, body="")
         if url.startswith("https://accounts.spotify.com/login"):
             # simulates the user typing their password and pressing "Log in" after a moment
@@ -61,10 +68,13 @@ class MockSpotify:
             self.logged_out = True
             html = self._page("<h1>Logged out</h1>")
         elif path in ("/", ""):
+            rows = "".join(f'<div role="row" aria-labelledby="listrow-title-spotify:playlist:{pid} listrow-subtitle-spotify:playlist:{pid}"><span id="listrow-title-spotify:playlist:{pid}">{name}</span><span>Playlist</span></div>' for pid, name in self.library.items())
             html = self._page(
-                '<nav><button aria-label="Create">+</button></nav><main><h1>Home</h1>'
+                '<nav><button aria-label="Create">+</button><button aria-label="Search in Your Library">🔍</button>'
+                f'<div id="lib">{rows}</div></nav><main><h1>Home</h1>'
                 '<a data-testid="user-widget-link" aria-label="erk" href="/user/erk">erk</a></main>',
-                script=f"document.querySelector('nav button').onclick=()=>openMenu([['Playlist\\nCreate a playlist with songs or episodes',()=>location.href='/playlist/{NEW_ID}'],['Folder',()=>{{}}]]);",
+                script=f"document.querySelector('nav button').onclick=()=>openMenu([['Playlist\\nCreate a playlist with songs or episodes',()=>location.href='/playlist/{NEW_ID}'],['Folder',()=>{{}}]]);"
+                "document.querySelector('[aria-label=\"Search in Your Library\"]').onclick=()=>{const i=document.createElement('input');i.type='text';i.placeholder='Search in Your Library';document.querySelector('nav').appendChild(i);};",
             )
         elif path.startswith("/search/"):
             q = unquote(path.split("/")[2])
@@ -88,15 +98,16 @@ class MockSpotify:
                 html = self._page(f'<main><h1>Your Top Songs {year}</h1><div>Made for erk · 5 songs</div><div style="height:300px;overflow:auto"><div role="grid">{rows}</div></div></main>', title=f"Your Top Songs {year} | Spotify Playlist")
             else:
                 html = self._page(
-                    f'<main><div data-testid="entityTitle"><button><h1>{self.playlist_name}</h1></button></div>'
+                    f'<main><div data-testid="entityTitle"><button><h1>{self.library.get(pid, self.playlist_name)}</h1></button></div>'
                     '<div data-testid="action-bar-row"><button data-testid="more-button">…</button></div></main>',
-                    title=f"{self.playlist_name} | Spotify Playlist",
+                    title=f"{self.library.get(pid, self.playlist_name)} | Spotify Playlist",
                     script=f"""
                     document.querySelector('[data-testid="entityTitle"] button').onclick=()=>{{
                       const d=document.createElement('div'); d.setAttribute('role','dialog');
-                      d.innerHTML='<input data-testid="playlist-edit-details-name-input" type="text"><button data-testid="playlist-edit-details-save-button">Save</button>';
+                      d.innerHTML='<input type="file" accept="image/jpeg,image/png" style="display:none"><input data-testid="playlist-edit-details-name-input" type="text"><button data-testid="playlist-edit-details-save-button">Save</button>';
+                      d.querySelector('input[type=file]').onchange=()=>fetch('/mock/cover');
                       document.body.appendChild(d);
-                      d.querySelector('button').onclick=async()=>{{ const n=d.querySelector('input').value; await fetch('/mock/rename?name='+encodeURIComponent(n)); document.querySelector('main h1').textContent=n; d.remove(); }};
+                      d.querySelector('button').onclick=async()=>{{ const n=d.querySelector('[data-testid="playlist-edit-details-name-input"]').value; await fetch('/mock/rename?name='+encodeURIComponent(n)); document.querySelector('main h1').textContent=n; d.remove(); }};
                     }};
                     document.querySelector('[data-testid="more-button"]').onclick=()=>openMenu([
                       ['Edit details',()=>{{}}],['Make private',async()=>{{await fetch('/mock/private'); closeMenu();}}],

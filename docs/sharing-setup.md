@@ -17,9 +17,12 @@ switched off and users are never asked.
 2. Paste the whole content of [`supabase/setup.sql`](../supabase/setup.sql) and click **Run**.
    It should report success.
 
-This creates two tables (`participants`, `wrapped_entries`) that the public key **cannot** read or
-change, and three functions that the app calls: register a consent, upload one Wrapped year
-(replacing that year), and withdraw (delete everything of one participant).
+This creates three tables (`participants`, `wrapped_entries`, `settings_snapshots`) that the public
+key **cannot** read or change, and four functions that the app calls: register a consent, upload one
+Wrapped year (replacing that year), store the weights and formulas when a playlist is created, and
+withdraw (delete everything of one participant).
+
+After an update of the app, simply run the current `setup.sql` again – existing data is kept.
 
 ## 3. Tell the app where to send data
 
@@ -39,11 +42,12 @@ Check the result from your computer (writes nothing to the database):
 all-time-wrapped check-sharing        # or: python -m all_time_wrapped.cli check-sharing
 ```
 
-It should show two green ticks: functions installed, tables closed to the public key.
+It should show three green ticks: functions installed, the function for weights and formulas
+installed, tables closed to the public key.
 
 ## 4. Looking at the data
 
-**Table Editor** shows `participants` and `wrapped_entries`; the **SQL Editor** can query and
+**Table Editor** shows `participants`, `wrapped_entries` and `settings_snapshots`; the **SQL Editor** can query and
 export them as CSV. Rows are linked only by the random participant id.
 
 ## Good to know

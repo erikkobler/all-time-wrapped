@@ -48,3 +48,27 @@ def test_register_submit_replace_withdraw(conn):
     conn.execute("reset role")
     assert conn.execute("select count(*) from wrapped_entries").fetchone()[0] == 0
     conn.execute("set role anon")
+
+
+def test_settings_snapshots(conn):
+    pid, tok = str(uuid.uuid4()), "s" * 43
+    conn.execute("select register_participant(%s,%s,%s,%s)", (pid, tok, "v", "0.3.0"))
+    settings = {"params": {"decay": 0.9, "exponent_p": 1.5}, "positions": {"time": 0.55}}
+    assert conn.execute("select submit_settings(%s,%s,%s::jsonb)", (pid, tok, json.dumps(settings))).fetchone()[0] is True
+    with pytest.raises(psycopg.errors.RaiseException):
+        conn.execute("select submit_settings(%s,%s,%s::jsonb)", (pid, "w" * 43, json.dumps(settings)))
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        conn.execute("select * from settings_snapshots")
+    conn.execute("reset role")
+    assert conn.execute("select count(*) from settings_snapshots where participant_id = %s", (pid,)).fetchone()[0] == 1
+    conn.execute("set role anon")
+    conn.execute("select withdraw_participant(%s,%s)", (pid, tok))
+    conn.execute("reset role")
+    assert conn.execute("select count(*) from settings_snapshots where participant_id = %s", (pid,)).fetchone()[0] == 0
+    conn.execute("set role anon")
+
+
+def test_setup_can_be_run_again(conn):
+    conn.execute("reset role")
+    conn.execute(SQL)  # e.g. after an update – must not fail and must keep data
+    conn.execute("set role anon")

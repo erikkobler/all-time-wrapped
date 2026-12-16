@@ -10,6 +10,7 @@ let discoveryKey = "";
 let pendingPlaylist = false;
 let songSel = null, artistSel = null;
 let pollTimer = null;
+let plNameSet = false;
 
 async function api(path, body) {
   const res = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -32,7 +33,15 @@ async function refresh() {
 function onJobFinished(job) {
   if (job.status === "error") { pendingPlaylist = false; return; }
   if (job.name === "scrape") loadAnalysis("likert");
-  if (job.name === "login" && pendingPlaylist) { pendingPlaylist = false; startPlaylist(); }
+  if (job.name === "login" && pendingPlaylist) { pendingPlaylist = false; startPlaylist(false); }
+  if (job.name === "playlist" && S.playlist_conflict) {
+    const c = S.playlist_conflict;
+    const ok = confirm(`You already have ${c.count > 1 ? c.count + " playlists" : "a playlist"} called “${c.name}” on Spotify.\n\n` +
+      `Overwrite? The old playlist is deleted and a new one is created (Spotify keeps deleted playlists restorable for 90 days in your account settings).\n\n` +
+      `Cancel to keep it and choose another name.`);
+    if (ok) startPlaylist(true);
+    else { $("#pl-name-input").focus(); $("#pl-name-input").select(); }
+  }
 }
 
 function render() {
@@ -40,10 +49,6 @@ function render() {
   const sel = $("#profile-select");
   sel.innerHTML = S.profiles.map((p) => `<option ${p === S.profile ? "selected" : ""}>${esc(p)}</option>`).join("");
   $("#data-path").textContent = S.data_path;
-  // claude
-  const cs = $("#claude-status");
-  cs.textContent = S.claude.connected ? `Connected (${S.claude.model})` : "Not connected";
-  cs.className = "status " + (S.claude.connected ? "ok" : "");
   // spotify
   const sp = S.spotify, running = S.job.status === "running";
   $("#spotify-status").textContent = sp.logged_in ? `Signed in${sp.display_name ? " as " + sp.display_name : ""}` : sp.open ? "Browser window open — waiting for sign-in" : "Not signed in";
@@ -70,15 +75,14 @@ function render() {
   renderDiscovery();
   renderShare();
   // playlist section
-  $("#pl-name").textContent = S.playlist_name;
-  const prev = S.created_playlists.length;
-  $("#pl-prev-wrap").classList.toggle("hidden", !prev);
-  $("#pl-prev-n").textContent = prev;
+  if (!plNameSet) { $("#pl-name-input").value = S.playlist_name; plNameSet = true; }
   if (S.last_playlist) {
     const l = S.last_playlist;
-    $("#pl-result").innerHTML = `✅ <a href="${esc(l.url)}" target="_blank">Your playlist</a> has ${l.added} songs` +
+    $("#pl-result").innerHTML = `✅ <a href="${esc(l.url)}" target="_blank">“${esc(l.name)}”</a> has ${l.added} songs` +
       (l.failed ? `, ${l.failed} could not be added` : "") +
-      (l.private === null ? ` · <span class="status err">please check that it is private</span>` : " · private") + ". Spotify is signed out.";
+      (l.private === null ? ` · <span class="status err">please check that it is private</span>` : " · private") +
+      (l.cover ? "" : ` · <span class="status err">the picture could not be set</span>`) +
+      (l.replaced ? ` · replaced the old playlist` : "") + ". Spotify is signed out.";
   }
   if (!document.querySelector("#questions .taste")) renderTaste(S.likert);
 }
@@ -142,7 +146,8 @@ function renderShare() {
 // -------------------------------------------------------------------- taste
 // Song score: one 2D field. x = time (older ... recent years), y = top songs (all songs ... top songs).
 // Artist score: one 1D slider. Values run from -5 to +5 like the former questions.
-const T = { x: 2, y: 0, spread: 0 };
+const T = { x: 0.5556, y: 0, spread: 0 };
+const DEFAULT_TASTE = { x: 0.5556, y: 0, spread: 0 }; // d = 0.9, p = 1.5, q = 0.5
 
 // same mapping as params.py (uniform steps on each side of 0)
 const between = (v, lo, mid, hi) => (v <= 0 ? mid + (mid - lo) * v / 5 : mid + (hi - mid) * v / 5);
@@ -188,8 +193,8 @@ function drawTaste() {
   if (!dot) return;
   dot.style.left = ((T.x + 5) / 10) * 100 + "%";
   dot.style.top = ((5 - T.y) / 10) * 100 + "%";
-  const d = between(T.x, 1.75, 1.0, 0.75), p = between(T.y, 1.0, 1.5, 2.0), q = between(T.spread, 0.0, 0.5, 1.0);
-  $("#song-values").innerHTML = `time ${T.x >= 0 ? "+" : ""}${T.x.toFixed(1)} → decay <b>d = ${d.toFixed(3)}</b> · top ${T.y >= 0 ? "+" : ""}${T.y.toFixed(1)} → rank exponent <b>p = ${p.toFixed(2)}</b>`;
+  const d = between(T.x, 1.9, 1.0, 0.1), p = between(T.y, 1.0, 1.5, 3.0), q = between(T.spread, 0.0, 0.5, 1.5);
+  $("#song-values").innerHTML = `time ${T.x >= 0 ? "+" : ""}${T.x.toFixed(2).replace(/0$/, "")} → decay <b>d = ${d.toFixed(3)}</b> · top ${T.y >= 0 ? "+" : ""}${T.y.toFixed(1)} → rank exponent <b>p = ${p.toFixed(2)}</b>`;
   $("#artist-values").innerHTML = `${T.spread >= 0 ? "+" : ""}${T.spread.toFixed(1)} → artist exponent <b>q = ${q.toFixed(2)}</b> <span class="muted">(artists also use d)</span>`;
 }
 
@@ -197,7 +202,7 @@ let tasteTimer = null;
 function tasteChanged(now) {
   drawTaste();
   clearTimeout(tasteTimer);
-  tasteTimer = setTimeout(() => loadAnalysis("likert"), now ? 0 : 350);
+  tasteTimer = setTimeout(() => loadAnalysis("likert", true), now ? 0 : 350);
 }
 
 function bindTaste() {
@@ -221,7 +226,7 @@ function bindTaste() {
     ev.preventDefault(); tasteChanged(false);
   });
   $("#spread").addEventListener("input", (ev) => { T.spread = clamp5(Number(ev.target.value)); tasteChanged(false); });
-  $("#taste-reset").addEventListener("click", () => { T.x = 2; T.y = 0; T.spread = 0; $("#spread").value = 0; tasteChanged(true); });
+  $("#taste-reset").addEventListener("click", () => { Object.assign(T, { x: DEFAULT_TASTE.x, y: DEFAULT_TASTE.y, spread: DEFAULT_TASTE.spread }); $("#spread").value = T.spread; tasteChanged(true); });
 }
 
 function currentLikert() {
@@ -251,10 +256,43 @@ function currentParams() {
 }
 
 // ----------------------------------------------------------------- analysis
-async function loadAnalysis(source) {
+// ------------------------------------------------- recalculation feedback
+let prevSongRanks = null, prevArtistRanks = null, toastTimer = null;
+
+function toast(html, busy) {
+  const t = $("#toast");
+  t.innerHTML = html;
+  t.classList.toggle("busy", !!busy);
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  if (!busy) toastTimer = setTimeout(() => t.classList.remove("show"), 4500);
+}
+
+function moved(before, after, n) {
+  if (!before) return 0;
+  const prev = new Map(before.songs.slice(0, n).map((s) => [s.id, s.rank]));
+  return after.songs.slice(0, n).filter((s) => prev.get(s.id) !== s.rank).length;
+}
+
+function delta(prev, key, rank) {
+  if (!prev) return "";
+  const p = prev.get(key);
+  if (p === undefined) return "";
+  const d = p - rank;
+  if (d > 0) return ` <span class="dl up" title="was #${p}">▲${d}</span>`;
+  if (d < 0) return ` <span class="dl down" title="was #${p}">▼${-d}</span>`;
+  return "";
+}
+
+async function loadAnalysis(source, fromUser) {
   if (!S || !S.stored.length) return;
   const body = source === "params" ? { likert: currentLikert(), params: currentParams(), source } : { likert: currentLikert(), params: A ? currentParams() : null, source };
-  try { A = await api("/api/analysis", body); } catch (e) { $("#no-data").textContent = e.message; return; }
+  const before = A;
+  if (fromUser) { toast("Recalculating your ranking…", true); $("#sec-results").classList.add("busy"); }
+  try { A = await api("/api/analysis", body); } catch (e) { $("#no-data").textContent = e.message; $("#toast").classList.remove("show"); return; }
+  finally { $("#sec-results").classList.remove("busy"); }
+  prevSongRanks = fromUser && before ? new Map(before.songs.map((s) => [s.id, s.rank])) : null;
+  prevArtistRanks = fromUser && before ? new Map(before.artists.map((a) => [a.name, a.rank])) : null;
   $("#no-data").classList.add("hidden");
   $("#results").classList.remove("hidden");
   $("#mapping").textContent = A.mapping.join("\n");
@@ -263,16 +301,23 @@ async function loadAnalysis(source) {
   renderTables();
   renderLines();
   renderDistribution();
+  if (fromUser) {
+    const n = Math.min(100, A.songs.length), m = moved(before, A, n);
+    toast(`✓ Ranking updated — ${m ? `${m} of your top ${n} songs changed place` : "your top songs stayed the same"} <a href="#sec-results">see results</a>`);
+    const card = $("#sec-results");
+    card.classList.remove("flash"); void card.offsetWidth; card.classList.add("flash");
+    $("#results-updated").textContent = `Updated ${new Date().toLocaleTimeString()} · ▲▼ show how songs moved`;
+  }
 }
 
 function renderTables() {
   const f = ($("#song-filter").value || "").toLowerCase();
   const songs = A.songs.filter((s) => !f || (s.title + " " + s.artists).toLowerCase().includes(f)).slice(0, 300);
-  $("#songs-table tbody").innerHTML = songs.map((s) => `<tr><td class="num">${s.rank}</td><td>${esc(s.title)}</td><td>${esc(s.artists)}</td>
+  $("#songs-table tbody").innerHTML = songs.map((s) => `<tr><td class="num">${s.rank}${delta(prevSongRanks, s.id, s.rank)}</td><td>${esc(s.title)}</td><td>${esc(s.artists)}</td>
     <td class="num">${fmt(s.total)}</td><td class="num">${s.n_years}</td><td>${esc(s.years)}</td><td>${esc(s.ranks)}</td></tr>`).join("");
   const g = ($("#artist-filter").value || "").toLowerCase();
   const arts = A.artists.filter((a) => !g || a.name.toLowerCase().includes(g)).slice(0, 300);
-  $("#artists-table tbody").innerHTML = arts.map((a) => `<tr><td class="num">${a.rank}</td><td>${esc(a.name)}</td>
+  $("#artists-table tbody").innerHTML = arts.map((a) => `<tr><td class="num">${a.rank}${delta(prevArtistRanks, a.name, a.rank)}</td><td>${esc(a.name)}</td>
     <td class="num">${fmt(a.total)}</td><td class="num">${a.n_songs}</td><td class="num">${a.n_entries}</td></tr>`).join("");
   $("#song-list").innerHTML = A.songs.map((s) => `<option value="${esc(s.label)}">`).join("");
   $("#artist-list").innerHTML = A.artists.map((a) => `<option value="${esc(a.name)}">`).join("");
@@ -322,14 +367,13 @@ async function act(fn) {
   refresh();
 }
 
-function startPlaylist() {
-  act(() => api("/api/playlist", { delete_previous: $("#pl-prev").checked }));
+function startPlaylist(overwrite) {
+  act(() => api("/api/playlist", { name: $("#pl-name-input").value, overwrite: !!overwrite }));
 }
 
 function bind() {
   $("#profile-select").addEventListener("change", (e) => act(async () => { await api("/api/profile", { name: e.target.value }); A = null; songSel = artistSel = null; $("#questions").innerHTML = ""; await refresh(); loadAnalysis(S.params_source === "params" ? "params" : "likert"); }));
   $("#profile-add").addEventListener("click", () => act(async () => { const n = $("#profile-new").value.trim(); if (!n) return; await api("/api/profile", { name: n }); $("#profile-new").value = ""; A = null; $("#results").classList.add("hidden"); $("#no-data").classList.remove("hidden"); }));
-  $("#btn-key").addEventListener("click", () => act(async () => { $("#claude-status").textContent = "Checking…"; await api("/api/llm", { api_key: $("#api-key").value }); $("#api-key").value = ""; }));
   $("#btn-login").addEventListener("click", () => act(() => api("/api/spotify/login", {})));
   $("#btn-logout").addEventListener("click", () => act(() => api("/api/spotify/logout", {})));
   $("#btn-discover").addEventListener("click", () => act(() => api("/api/discover", {})));
@@ -359,7 +403,7 @@ function bind() {
     if (!confirm("Withdraw your consent and delete all Wrapped data you shared with the project?")) return;
     act(() => api("/api/share/withdraw", {}));
   });
-  $("#btn-apply-adv").addEventListener("click", () => loadAnalysis("params"));
+  $("#btn-apply-adv").addEventListener("click", () => loadAnalysis("params", true));
   document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
     document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === b));
     document.querySelectorAll(".tabpane").forEach((p) => p.classList.toggle("hidden", p.id !== b.dataset.tab));
@@ -385,8 +429,9 @@ function bind() {
   $("#artist-reset").addEventListener("click", () => { artistSel = null; renderLines(); });
   $("#btn-playlist").addEventListener("click", () => {
     const n = A ? A.playlist_count : 100;
-    if (!confirm(`Create the private playlist “${S.playlist_name}” with your top ${n} songs on your Spotify account?`)) return;
-    if (S.spotify.logged_in) startPlaylist();
+    const name = $("#pl-name-input").value.trim() || S.playlist_name;
+    if (!confirm(`Create the private playlist “${name}” with your top ${n} songs on your Spotify account?`)) return;
+    if (S.spotify.logged_in) startPlaylist(false);
     else { pendingPlaylist = true; act(() => api("/api/spotify/login", {})); }
   });
 }

@@ -10,6 +10,7 @@ class FakeSupabase:
     def __init__(self) -> None:
         self.participants: dict[str, dict] = {}
         self.entries: dict[tuple[str, int], list[dict]] = {}
+        self.settings: list[tuple[str, dict]] = []
         self.online = True
         self.calls: list[tuple[str, dict, dict]] = []
 
@@ -37,11 +38,17 @@ class FakeSupabase:
                 return httpx.Response(400, json={"message": "unknown participant"})
             self.entries[(body["p_id"], body["p_year"])] = body["p_entries"]
             return httpx.Response(200, json=len(body["p_entries"]))
+        if name == "submit_settings":
+            if not self._ok(body["p_id"], body["p_token"]):
+                return httpx.Response(400, json={"message": "unknown participant"})
+            self.settings.append((body["p_id"], body["p_settings"]))
+            return httpx.Response(200, json=True)
         if name == "withdraw_participant":
             pid = body["p_id"]
             if not self._ok(pid, body["p_token"]):
                 return httpx.Response(200, json=False)
             del self.participants[pid]
+            self.settings = [x for x in self.settings if x[0] != pid]
             for k in [k for k in self.entries if k[0] == pid]:
                 del self.entries[k]
             return httpx.Response(200, json=True)

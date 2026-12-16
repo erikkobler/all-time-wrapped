@@ -1,3 +1,3 @@
-"""all-time-wrapped: an all-time ranking built from all of your Spotify Wrapped playlists."""
+"""all-time-wrapped (super-wrapped): an all-time ranking built from all of your Spotify Wrapped playlists."""
 
-__version__ = "0.2.1"
+__version__ = "0.3.0"

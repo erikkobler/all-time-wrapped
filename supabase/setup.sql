@@ -1,9 +1,10 @@
 -- super-wrapped: database for shared Wrapped data.
--- Run this once in your Supabase project: Dashboard -> SQL Editor -> New query -> paste -> Run.
+-- Run this in your Supabase project: Dashboard -> SQL Editor -> New query -> paste -> Run.
+-- It can be run again at any time (e.g. after an update): existing data is kept.
 --
 -- Security model: the app ships with the project's *publishable* key, which anyone can read.
 -- That key gets NO direct access to the tables (RLS on, no policies, privileges revoked).
--- It may only call the three functions below. Uploads are tied to a random participant id
+-- It may only call the four functions below. Uploads are tied to a random participant id
 -- plus a secret token that only the participant's own computer knows (stored here as a hash).
 
 create table if not exists public.participants (
@@ -26,9 +27,18 @@ create table if not exists public.wrapped_entries (
     primary key (participant_id, year, rank)
 );
 
+-- the weights and formulas a participant had chosen when creating a playlist (added in 0.3)
+create table if not exists public.settings_snapshots (
+    id             bigint generated always as identity primary key,
+    participant_id uuid not null references public.participants (participant_id) on delete cascade,
+    created_at     timestamptz not null default now(),
+    settings       jsonb not null
+);
+
 alter table public.participants enable row level security;
 alter table public.wrapped_entries enable row level security;
-revoke all on public.participants, public.wrapped_entries from anon, authenticated;
+alter table public.settings_snapshots enable row level security;
+revoke all on public.participants, public.wrapped_entries, public.settings_snapshots from anon, authenticated;
 
 
 -- 1) consent given: register (or re-confirm) a participant
@@ -82,7 +92,26 @@ end
 $$;
 
 
--- 3) consent withdrawn: delete everything of this participant
+-- 3) the chosen weights and formulas when a playlist is created
+create or replace function public.submit_settings(p_id uuid, p_token text, p_settings jsonb)
+returns boolean
+language plpgsql security definer set search_path = public
+as $$
+begin
+    if not exists (select 1 from participants
+                   where participant_id = p_id and token_hash = encode(sha256(convert_to(p_token, 'UTF8')), 'hex')) then
+        raise exception 'unknown participant';
+    end if;
+    if jsonb_typeof(p_settings) <> 'object' or length(p_settings::text) > 20000 then
+        raise exception 'invalid settings';
+    end if;
+    insert into settings_snapshots (participant_id, settings) values (p_id, p_settings);
+    return true;
+end
+$$;
+
+
+-- 4) consent withdrawn: delete everything of this participant
 create or replace function public.withdraw_participant(p_id uuid, p_token text)
 returns boolean
 language plpgsql security definer set search_path = public
@@ -97,9 +126,11 @@ $$;
 
 revoke all on function public.register_participant(uuid, text, text, text) from public;
 revoke all on function public.submit_playlist(uuid, text, int, jsonb) from public;
+revoke all on function public.submit_settings(uuid, text, jsonb) from public;
 revoke all on function public.withdraw_participant(uuid, text) from public;
 grant execute on function public.register_participant(uuid, text, text, text) to anon, authenticated;
 grant execute on function public.submit_playlist(uuid, text, int, jsonb) to anon, authenticated;
+grant execute on function public.submit_settings(uuid, text, jsonb) to anon, authenticated;
 grant execute on function public.withdraw_participant(uuid, text) to anon, authenticated;
 
 notify pgrst, 'reload schema';

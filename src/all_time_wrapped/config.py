@@ -14,9 +14,6 @@ DB_PATH = DATA_DIR / "data.sqlite3"
 DEBUG_DIR = DATA_DIR / "debug"
 REPORT_DIR = DATA_DIR / "reports"
 
-# Claude model used for the fuzzy step (finding the Wrapped playlists).
-CLAUDE_MODEL = os.environ.get("ATW_CLAUDE_MODEL", "claude-haiku-5-5")
-
 # Browser: leave empty for Playwright's bundled Chromium, or e.g. "chrome" / "msedge".
 BROWSER_CHANNEL = os.environ.get("ATW_BROWSER_CHANNEL") or None
 

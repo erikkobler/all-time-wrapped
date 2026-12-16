@@ -2,7 +2,7 @@
 
 # super-wrapped <sub>by erk</sub>
 
-*Connect your Spotify and an LLM, and get a guided analysis of your all-time favourites on Spotify.*
+*Connect your Spotify and get a guided analysis of your all-time favourites on Spotify.*
 
 (The repository, the Python package and the command are called `all-time-wrapped`.)
 
@@ -21,8 +21,8 @@ one all-time ranking of songs and artists. You decide what "all-time favourite" 
 by placing a point on a small 2D field and moving one slider – do recent years matter more than
 old ones? only the very top songs of each year, or the broad picture? artists with one or two big
 hits, or artists who deliver again and again? You see how your favourites developed over the years, and once you
-are happy with the result, your **top 100 songs are put into a private playlist called
-`all-time-wrapped`** on your Spotify account.
+are happy with the result, your **top 100 songs are put into a private playlist** with a name of
+your choice (and the erk logo as its picture) on your Spotify account.
 
 It runs on your own computer as a small web app that guides you through the process (there is
 also a command-line version). Your listening data stays on your computer.
@@ -40,8 +40,6 @@ This project is also an experiment in a division of labour between a human and a
   results. The model was first developed and validated in a spreadsheet; the code is tested
   against that spreadsheet and gives the same score for every song and artist.
 
-The LLM is also part of the running app, for one fuzzy step: recognising your personal Wrapped
-playlists among Spotify's search results, whose names differ by year and language.
 
 ---
 
@@ -79,25 +77,21 @@ folder (your data).
 
 ### Using the app
 
-1. **Connect Claude (optional).** Paste an Anthropic API key – see below. You can skip this
-   step; your Wrapped playlists are then found by simple rules.
-2. **Your Wrappeds from Spotify.** A separate browser window opens on Spotify's own login page;
+1. **Your Wrappeds from Spotify.** A separate browser window opens on Spotify's own login page;
    you sign in there (the app never sees your password). The app finds your Wrapped playlists,
    you check the list – and can paste links for years it missed. When you click *Read*, you are
    asked whether you want to share your Wrapped data with the project (see below); then the songs
    are read and stored on your computer.
-3. **Your taste.** Drag the point on the **song field** (left–right: older vs. recent years,
+2. **Your taste.** Drag the point on the **song field** (left–right: older vs. recent years,
    up–down: top songs vs. all songs) and move the **artist slider** (one or two favourite songs vs.
    consistently good songs). The ranking updates right away; you can change it any time.
-4. **Results.** Your top songs and artists, how they developed over the years (choose up to 10
+3. **Results.** Your top songs and artists, how they developed over the years (choose up to 10
    songs and 10 artists), and how often songs appear in several Wrappeds.
-5. **Create the playlist.** After you confirm, the private playlist `all-time-wrapped` is created
-   with your top 100 songs, and the app signs out of Spotify.
+4. **Create the playlist.** Enter a name and confirm. If you already have a playlist with that
+   name, the app asks whether to overwrite it (the old one is deleted; Spotify keeps deleted
+   playlists restorable for 90 days). The new private playlist gets your top 100 songs and the
+   erk logo as its picture, and the app signs out of Spotify.
 
-**Anthropic API key:** sign in at [platform.claude.com](https://platform.claude.com), open
-*API keys* and click *Create key*. The API needs prepaid credit (Billing page); this app makes one
-small request per search, which costs a fraction of a cent. The key is kept in memory only and
-never saved.
 
 ### Sharing your data with the project (optional)
 
@@ -106,7 +100,10 @@ the project for further analyses. Sharing is voluntary – the app works exactly
 
 * **If you agree,** each playlist is sent right after it has been read: the rank, title, artists,
   album and Spotify track ID of every song, a random ID created on your computer and the date of
-  your consent. Your Spotify login, name, e-mail and settings are never sent.
+  your consent. When you later create a playlist, the weights and formulas you chose are sent as
+  well (with date and time). Everything is pseudonymised: stored only under the random ID, never
+  with your name, e-mail address or Spotify account. The data is used only for the author's
+  research projects.
 * The data is stored in a non-public database in the EU (Supabase, Frankfurt), only the project
   owner can see it, and results are only published in summarised form.
 * **Withdraw at any time** with *Withdraw and delete my shared data* in the app (or
@@ -120,11 +117,8 @@ How the database is set up: [docs/sharing-setup.md](docs/sharing-setup.md) and
 * **Work or university computers** sometimes block programs started from your user folder
   (e.g. "Access denied"). Then run the commands through Python instead, e.g.
   `python -m all_time_wrapped.cli web`, and set `ATW_BROWSER_CHANNEL=msedge` to use Edge.
-* **Privacy.** Spotify password: typed only into Spotify's own page. Anthropic API key: kept in
-  memory, never written to disk; only the search results for "Your Top Songs ‹year›" (playlist
-  ids, titles, subtitles) are sent to Claude – no listening data. Listening data: stored in
-  `~/.all-time-wrapped/data.sqlite3`; it only leaves your computer if you agree to share it (see above). Spotify is signed out after the
-  playlist is created, after 30 idle minutes, or when you click "Sign out".
+* **Privacy.** Spotify password: typed only into Spotify's own page. Listening data: stored in
+  `~/.all-time-wrapped/data.sqlite3`; it only leaves your computer if you agree to share it (see above).
 * **Why a browser and not the Spotify API?** Spotify's Web API no longer returns Spotify-owned
   playlists such as Wrapped to developer apps, and developer apps are limited to five
   allow-listed users. Working through the normal web player needs no developer app and works for
@@ -155,11 +149,9 @@ ATW_EXCEL_FIXTURE=path/to/spotify_wrappeds.xlsx pytest   # also cross-check agai
 
 | Variable | Default | |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | – | used by the script instead of asking |
-| `ATW_CLAUDE_MODEL` | `claude-haiku-5-5` | model for finding the playlists |
 | `ATW_DATA_DIR` | `~/.all-time-wrapped` | data, reports, debug screenshots |
 | `ATW_BROWSER_CHANNEL` | Chrome → Edge → own Chromium | force a browser, e.g. `msedge` |
-| `ATW_PLAYLIST_NAME` | `all-time-wrapped` | name of the created playlist |
+| `ATW_PLAYLIST_NAME` | `all-time-wrapped` | suggested name of the created playlist |
 | `ATW_PORT` | `8765` | web app port |
 | `ATW_SHARE_URL` / `ATW_SHARE_KEY` / `ATW_SHARE_CONTACT` | see `config.py` | project database for sharing (sharing is off while one is empty) |
 
@@ -214,17 +206,18 @@ same factor $d$.
 
 In the web app, the song score is set with one 2D field and the artist score with one slider;
 both run from −5 to +5 (the terminal version asks the same as three questions). The positions
-set $d$, $p$ and $q$ in uniform steps on each side of 0.
+set $d$, $p$ and $q$ in uniform steps on each side of 0 (0 keeps the neutral middle: plain sum, $p = 1.5$,
+$q = 0.5$).
 
 | Control | Ends | sets | −5 | 0 | +5 |
 |---|---|---|---|---|---|
-| **Song field, left–right** (time) | older years count more ⟷ recent years count more | decay $d$ | 1.75 | 1.0 | 0.75 |
-| **Song field, down–up** (top songs) | lower-ranked songs count as well ⟷ top songs of each year count much more | rank exponent $p$ | 1.0 | 1.5 | 2.0 |
-| **Artist slider** | one or two absolute favourite songs ⟷ consistently good songs | artist exponent $q$ | 0.0 | 0.5 | 1.0 |
+| **Song field, left–right** (time) | older years count more ⟷ recent years count more | decay $d$ | 1.9 | 1.0 | 0.1 |
+| **Song field, down–up** (top songs) | lower-ranked songs count as well ⟷ top songs of each year count much more | rank exponent $p$ | 1.0 | 1.5 | 3.0 |
+| **Artist slider** | one or two absolute favourite songs ⟷ consistently good songs | artist exponent $q$ | 0.0 | 0.5 | 1.5 |
 
 The song field only changes the song ranking (and, through $d$ and the song scores, the artists);
-the artist slider only changes the artist ranking. The default position (time +2, top 0, artist 0)
-gives $d = 0.9$, $p = 1.5$ and $q = 0.5$.
+the artist slider only changes the artist ranking. The default position (time +0.56, top 0,
+artist 0) gives $d = 0.9$, $p = 1.5$ and $q = 0.5$.
 
 ### Alternative formulas
 

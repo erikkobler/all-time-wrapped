@@ -14,8 +14,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import csv
-import getpass
-import os
 import sys
 import webbrowser
 from contextlib import contextmanager
@@ -27,10 +25,9 @@ from rich.prompt import Confirm, FloatPrompt, IntPrompt, Prompt
 from rich.table import Table
 
 from . import config
-from .llm import ClaudeHelper
 from .models import parse_playlist_id
 from .params import QUESTIONS, Likert, ScoreParams, describe_mapping, likert_to_params
-from .pipeline import compute, discover_wrappeds, publish_playlist, scrape_and_store, track_links
+from .pipeline import clean_playlist_name, compute, discover_wrappeds, find_existing, publish_playlist, scrape_and_store, track_links
 from .report import build_report
 from .scoring import AGGREGATIONS, ARTIST_YEAR_FORMULAS, SONG_YEAR_FORMULAS
 from .spotify import LoginCancelled, SpotifySession
@@ -52,25 +49,6 @@ def _progress(title: str):
 
 
 # ----------------------------------------------------------------------- helpers
-def _ask_claude() -> ClaudeHelper | None:
-    key = os.environ.get("ANTHROPIC_API_KEY", "")
-    while True:
-        if not key:
-            key = getpass.getpass("Anthropic API key (input hidden; Enter = continue without Claude): ").strip()
-        if not key:
-            console.print("[yellow]Continuing without Claude: Wrapped playlists are matched by simple rules.[/]")
-            return None
-        helper = ClaudeHelper(key)
-        try:
-            with console.status("Checking the API key…"):
-                helper.verify()
-            console.print(f"[green]Claude is ready[/] (model {helper.model}).")
-            return helper
-        except Exception as exc:  # noqa: BLE001
-            console.print(f"[red]That key did not work:[/] {exc}")
-            key = ""
-
-
 def _show_discoveries(found) -> None:
     t = Table(title="Wrapped playlists found")
     for c in ("Year", "Playlist", "Songs", "Checked", "Link"):
@@ -201,13 +179,12 @@ async def run_interactive(profile: str | None) -> int:
             scrape = Confirm.ask("Read your Wrappeds from Spotify again (e.g. to add a new year)?", default=False)
 
         if scrape:
-            claude = _ask_claude()
             console.print("\nA browser window opens now. [bold]Sign in to Spotify there[/] — this script never sees your password.")
             await session.login()
             storage.set_display_name(profile, session.display_name)
             console.print(f"[green]Signed in{(' as ' + session.display_name) if session.display_name else ''}.[/]")
             with _progress("Looking for your Wrapped playlists") as cb:
-                found = await discover_wrappeds(session, claude, progress=cb)
+                found = await discover_wrappeds(session, progress=cb)
             _show_discoveries(found)
             selection = _edit_selection(found)
             if not selection:
@@ -264,22 +241,29 @@ async def run_interactive(profile: str | None) -> int:
         links = track_links(a)
         links_file = config.REPORT_DIR / f"top{len(links)}-links-{profile}.txt"
         links_file.write_text("\n".join(links), encoding="utf-8")
-        if not Confirm.ask(f"Create the private playlist “{config.PLAYLIST_NAME}” with your top {len(links)} songs on Spotify?", default=True):
+        name = clean_playlist_name(Prompt.ask("Name of the playlist", default=config.PLAYLIST_NAME))
+        if not Confirm.ask(f"Create the private playlist “{name}” with your top {len(links)} songs on Spotify?", default=True):
             console.print(f"No playlist created. The links are in {links_file}")
             return 0
         if not session.logged_in:
             console.print("A browser window opens. [bold]Sign in to Spotify there.[/]")
             await session.login()
-        delete = []
-        previous = storage.created_playlists(profile)
-        if previous and Confirm.ask(
-            f"You created {len(previous)} all-time-wrapped playlist(s) before. Delete the old one(s) from your Spotify account first?",
-            default=False,
-        ):
-            delete = [p["playlist_id"] for p in previous]
+        while True:
+            with console.status(f"Checking whether you already have a playlist called “{name}”…"):
+                existing = await find_existing(session, storage, profile, name)
+            if not existing or Confirm.ask(
+                f"You already have a playlist called “{name}”. Overwrite it? (The old one is deleted; Spotify keeps "
+                "deleted playlists restorable for 90 days.)",
+                default=False,
+            ):
+                break
+            name = clean_playlist_name(Prompt.ask("Another name"))
+        sharer = Sharer.active(storage, profile) if config.sharing_configured() else None
         try:
             with _progress("Creating playlist") as cb:
-                result = await publish_playlist(session, storage, profile, a, delete_previous=delete, progress=cb)
+                result = await publish_playlist(
+                    session, storage, profile, a, name=name, replace=existing, progress=cb, sharer=sharer, likert=likert,
+                )
         except Exception as exc:  # noqa: BLE001
             console.print(f"[red]Creating the playlist failed:[/] {exc}")
             console.print(
@@ -290,6 +274,8 @@ async def run_interactive(profile: str | None) -> int:
         console.print(f"[green]Done:[/] {result.added} songs added → {result.url}")
         if result.private is None:
             console.print("[yellow]Could not set the playlist to private automatically — please check it in Spotify.[/]")
+        if not result.cover:
+            console.print("[yellow]The playlist picture could not be set — you can add it in Spotify under “Edit details”.[/]")
         if result.failed:
             console.print(f"[yellow]{len(result.failed)} songs could not be added.[/]")
         return 0

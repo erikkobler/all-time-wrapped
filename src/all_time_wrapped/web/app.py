@@ -1,7 +1,7 @@
 """Local web app (GUI). Runs only on 127.0.0.1 — it is meant for the person at this computer.
 
 The Spotify sign-in happens in a separate, visible browser window on Spotify's own page;
-the web app only waits for it. The Anthropic API key is kept in memory only.
+the web app only waits for it.
 """
 
 from __future__ import annotations
@@ -25,10 +25,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .. import __version__, config
-from ..llm import ClaudeHelper
 from ..models import parse_playlist_id
 from ..params import QUESTIONS, Likert, ScoreParams, describe_mapping, likert_to_params
-from ..pipeline import compute, discover_wrappeds, publish_playlist, scrape_and_store, track_links
+from ..pipeline import clean_playlist_name, compute, discover_wrappeds, find_existing, publish_playlist, scrape_and_store, track_links
 from ..scoring import AGGREGATIONS, ARTIST_YEAR_FORMULAS, SONG_YEAR_FORMULAS, Analysis
 from ..sharing import ShareClient, Sharer, consent_text
 from ..sharing import status as share_status
@@ -58,13 +57,13 @@ class AppState:
         self.storage = storage or Storage()
         self.worker = BrowserWorker()
         self.session = SpotifySession()
-        self.claude: ClaudeHelper | None = None
         profiles = self.storage.list_profiles()
         self.profile = profiles[0] if profiles else "me"
         self.storage.ensure_profile(self.profile)
         self.job = Job()
         self.discovery: list[dict] = []
         self.last_playlist: dict | None = None
+        self.playlist_conflict: dict | None = None
         self.last_spotify_use = time.time()
         self.share_client: Callable[[], ShareClient] = ShareClient  # replaced in tests
         self._lock = threading.Lock()
@@ -160,10 +159,6 @@ class ProfileIn(BaseModel):
     name: str
 
 
-class KeyIn(BaseModel):
-    api_key: str
-
-
 class Selection(BaseModel):
     year: int | None = None
     playlist: str
@@ -181,7 +176,8 @@ class AnalysisIn(BaseModel):
 
 
 class PlaylistIn(BaseModel):
-    delete_previous: bool = False
+    name: str | None = None
+    overwrite: bool = False  # True only after the user confirmed replacing a playlist with that name
 
 
 # ---------------------------------------------------------------------- routes
@@ -225,13 +221,13 @@ def get_state() -> dict:
         "version": __version__,
         "profile": st.profile,
         "profiles": st.storage.list_profiles(),
-        "claude": {"connected": st.claude is not None, "model": st.claude.model if st.claude else config.CLAUDE_MODEL},
         "spotify": {"open": st.session.is_open, "logged_in": st.session.logged_in and st.session.is_open, "display_name": st.session.display_name},
         "stored": pls,
         "created_playlists": st.storage.created_playlists(st.profile),
         "discovery": st.discovery,
         "job": job,
         "last_playlist": st.last_playlist,
+        "playlist_conflict": st.playlist_conflict,
         "likert": likert.to_dict(),
         "params": params.to_dict(),
         "params_source": params_source,
@@ -253,23 +249,6 @@ def set_profile(body: ProfileIn) -> dict:
     st.profile = name
     st.storage.ensure_profile(name)
     st.discovery = []
-    return {"ok": True}
-
-
-@app.post("/api/llm")
-def connect_llm(body: KeyIn) -> dict:
-    helper = ClaudeHelper(body.api_key.strip())
-    try:
-        helper.verify()
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(400, f"The API key did not work: {exc}") from exc
-    state().claude = helper
-    return {"ok": True, "model": helper.model}
-
-
-@app.post("/api/llm/forget")
-def forget_llm() -> dict:
-    state().claude = None
     return {"ok": True}
 
 
@@ -310,7 +289,7 @@ def discover() -> dict:
     _require_spotify(st)
 
     async def job() -> None:
-        found = await discover_wrappeds(st.session, st.claude, progress=st.progress)
+        found = await discover_wrappeds(st.session, progress=st.progress)
         st.discovery = [d.to_dict() for d in found]
         n = sum(1 for d in found if d.playlist_id)
         st.progress(1, 1, f"Found {n} of {len(found)} years. Check the list below.")
@@ -403,20 +382,38 @@ def analysis(body: AnalysisIn) -> JSONResponse:
 def create_playlist(body: PlaylistIn) -> dict:
     st = state()
     _require_spotify(st)
+    try:
+        name = clean_playlist_name(body.name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
     likert, params = st.settings()
     a = compute(st.storage, st.profile, params)
-    delete = [p["playlist_id"] for p in st.storage.created_playlists(st.profile)] if body.delete_previous else []
+    st.playlist_conflict = None
 
     async def job() -> None:
+        created = False
         try:
-            result = await publish_playlist(st.session, st.storage, st.profile, a, delete_previous=delete, progress=st.progress)
+            st.progress(0, 1, f"Checking whether you already have a playlist called “{name}”")
+            existing = await find_existing(st.session, st.storage, st.profile, name)
+            if existing and not body.overwrite:
+                st.playlist_conflict = {"name": name, "count": len(existing)}
+                st.progress(1, 1, f"You already have a playlist called “{name}”.")
+                return  # stay signed in: the user decides whether to overwrite
+            sharer = Sharer.active(st.storage, st.profile, st.share_client()) if config.sharing_configured() else None
+            result = await publish_playlist(
+                st.session, st.storage, st.profile, a, name=name, replace=existing,
+                progress=st.progress, sharer=sharer, likert=likert,
+            )
+            created = True
             st.last_playlist = {
-                "url": result.url, "added": result.added, "failed": len(result.failed),
-                "private": result.private, "at": _dt.datetime.now().isoformat(timespec="seconds"),
+                "url": result.url, "name": name, "added": result.added, "failed": len(result.failed),
+                "private": result.private, "cover": result.cover, "replaced": len(existing),
+                "settings_shared": result.settings_shared, "at": _dt.datetime.now().isoformat(timespec="seconds"),
             }
-            st.progress(result.added, result.added, f"Playlist ready with {result.added} songs.")
+            st.progress(result.added, result.added, f"Playlist “{name}” ready with {result.added} songs.")
         finally:
-            await st.session.logout()  # done with Spotify: sign out right away
+            if created or st.playlist_conflict is None:
+                await st.session.logout()  # done with Spotify: sign out right away
 
     st.start_job("playlist", job)
     return {"ok": True}
