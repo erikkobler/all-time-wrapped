@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS created_playlists (
     playlist_id TEXT NOT NULL,
     created_at TEXT,
     n_tracks INTEGER,
+    name TEXT,
     PRIMARY KEY (profile, playlist_id)
 );
 """
@@ -82,6 +83,9 @@ class Storage:
         self._con.row_factory = sqlite3.Row
         with self._lock:
             self._con.executescript(_SCHEMA)
+            cols = {r["name"] for r in self._con.execute("PRAGMA table_info(created_playlists)")}
+            if "name" not in cols:  # databases from version 0.2
+                self._con.execute("ALTER TABLE created_playlists ADD COLUMN name TEXT")
             self._con.commit()
 
     # ------------------------------------------------------------------ profiles
@@ -196,11 +200,11 @@ class Storage:
             self._con.commit()
 
     # ---------------------------------------------------------- created playlists
-    def record_created_playlist(self, profile: str, playlist_id: str, n_tracks: int) -> None:
+    def record_created_playlist(self, profile: str, playlist_id: str, n_tracks: int, name: str | None = None) -> None:
         with self._lock:
             self._con.execute(
-                "INSERT OR REPLACE INTO created_playlists VALUES (?,?,?,?)",
-                (profile, playlist_id, _now(), n_tracks),
+                "INSERT OR REPLACE INTO created_playlists (profile, playlist_id, created_at, n_tracks, name) VALUES (?,?,?,?,?)",
+                (profile, playlist_id, _now(), n_tracks, name),
             )
             self._con.commit()
 

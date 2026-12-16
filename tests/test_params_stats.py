@@ -19,9 +19,9 @@ def test_default_answers_give_default_numbers():
     "likert, expected",
     [
         (Likert(0, 0, 0), (1.0, 1.5, 0.5)),
-        (Likert(5, 5, 5), (0.75, 2.0, 1.0)),
-        (Likert(-5, -5, -5), (1.75, 1.0, 0.0)),
-        (Likert(-2, 3, -1), (1.3, 1.8, 0.4)),
+        (Likert(5, 5, 5), (0.1, 3.0, 1.5)),
+        (Likert(-5, -5, -5), (1.9, 1.0, 0.0)),
+        (Likert(-2, 3, -1), (1.36, 2.4, 0.4)),
     ],
 )
 def test_likert_extremes(likert, expected):
@@ -33,7 +33,7 @@ def test_likert_keeps_formulas_and_clamps():
     base = ScoreParams(song_year_formula=3, artist_agg_formula=1)
     p = likert_to_params(Likert.from_dict({"recency": 9, "top_focus": -2.4, "spread": None}), base)
     assert p.song_year_formula == 3 and p.artist_agg_formula == 1
-    assert p.decay == pytest.approx(0.75)  # 9 is clamped to +5
+    assert p.decay == pytest.approx(0.1)  # 9 is clamped to +5
 
 
 def test_params_roundtrip():
@@ -81,9 +81,9 @@ def test_frequency_with_no_repeats_is_json_safe():
 
 def test_continuous_positions_from_the_2d_field():
     likert = Likert.from_dict({"recency": 2.37, "top_focus": -2.5, "spread": 1.5})
-    assert (likert.recency, likert.top_focus, likert.spread) == (2.4, -2.5, 1.5)
+    assert (likert.recency, likert.top_focus, likert.spread) == (2.37, -2.5, 1.5)
     p = likert_to_params(likert)
-    assert p.decay == pytest.approx(1 - 0.25 * 2.4 / 5)
+    assert p.decay == pytest.approx(round(1 - 0.18 * 2.37, 3))
     assert p.exponent_p == pytest.approx(1.25)
-    assert p.artist_exp_q == pytest.approx(0.65)
+    assert p.artist_exp_q == pytest.approx(0.8)
     assert Likert.from_dict({"recency": -9.3}).recency == -5.0

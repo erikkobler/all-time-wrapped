@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import asyncio
+import datetime as _dt
 import logging
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Callable
 
 from . import config
-from .llm import ClaudeHelper, heuristic_pick
 from .models import WrappedPlaylist, year_from_text
-from .params import ScoreParams
-from .scoring import Analysis, analyze
-from .spotify.discover import search_candidates
-from .spotify.playlist import PlaylistResult, create_playlist_with_tracks, delete_playlist
+from . import __version__
+from .params import Likert, ScoreParams
+from .scoring import AGGREGATIONS, ARTIST_YEAR_FORMULAS, SONG_YEAR_FORMULAS, Analysis, analyze
+from .spotify.discover import pick_wrapped, search_candidates
+from .spotify.playlist import PlaylistResult, create_playlist_with_tracks, delete_playlist, find_playlists_by_name
 from .spotify.scrape import read_header, scrape_playlist
 from .spotify.session import SpotifySession
 from .storage import Storage
@@ -46,22 +47,13 @@ class Discovery:
 
 async def discover_wrappeds(
     session: SpotifySession,
-    claude: ClaudeHelper | None,
     years: list[int] | None = None,
     progress: Progress = _noop,
 ) -> list[Discovery]:
-    """Search → Claude picks one playlist per year → open each pick to confirm it."""
+    """Search → pick one playlist per year by rules → open each pick to confirm it."""
     years = years or config.wrapped_years()
     pool = await search_candidates(session, years, progress)
-    picks: dict[int, dict] = {}
-    if claude is not None:
-        progress(0, 1, "Asking Claude which playlists are your Wrappeds")
-        try:
-            picks = await asyncio.to_thread(claude.pick_wrapped, pool)
-        except Exception as exc:  # noqa: BLE001 - fall back to rules
-            log.warning("Claude failed, using rules instead: %s", exc)
-    for y, pick in heuristic_pick(pool).items():
-        picks.setdefault(y, pick)
+    picks = pick_wrapped(pool)
 
     found: list[Discovery] = []
     for i, y in enumerate(years, start=1):
@@ -125,21 +117,62 @@ def track_links(analysis: Analysis, n: int = config.TOP_N) -> list[str]:
     return [f"https://open.spotify.com/track/{t}" for t in analysis.top_tracks(n)["track_id"]]
 
 
+def clean_playlist_name(name: str | None) -> str:
+    name = " ".join((name or "").split())
+    if not name:
+        return config.PLAYLIST_NAME
+    if len(name) > 100:
+        raise ValueError("The playlist name can have at most 100 characters.")
+    return name
+
+
+async def find_existing(session: SpotifySession, storage: Storage, profile: str, name: str) -> list[str]:
+    """The user's playlists with this name: from the library search, plus those this app created."""
+    ids = await find_playlists_by_name(session, name)
+    for p in storage.created_playlists(profile):
+        if (p.get("name") or "").strip().lower() == name.strip().lower() and p["playlist_id"] not in ids:
+            ids.append(p["playlist_id"])
+    return ids
+
+
+def settings_snapshot(analysis: Analysis, likert: Likert) -> dict:
+    """Weights and formulas behind a playlist, as sent to the project database (with consent)."""
+    p = analysis.params
+    return {
+        "created_at": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
+        "app_version": __version__,
+        "positions": {"time": likert.recency, "top": likert.top_focus, "artist": likert.spread},
+        "params": p.to_dict(),
+        "formulas": {
+            "song_year": SONG_YEAR_FORMULAS[p.song_year_formula].label,
+            "song_aggregation": AGGREGATIONS[p.song_agg_formula].label,
+            "artist_year": ARTIST_YEAR_FORMULAS[p.artist_year_formula].label,
+            "artist_aggregation": AGGREGATIONS[p.artist_agg_formula].label,
+        },
+        "years": analysis.years,
+    }
+
+
 async def publish_playlist(
     session: SpotifySession,
     storage: Storage,
     profile: str,
     analysis: Analysis,
-    delete_previous: list[str] | None = None,
     name: str = config.PLAYLIST_NAME,
+    replace: list[str] | None = None,
     n: int = config.TOP_N,
     progress: Progress = _noop,
+    sharer: "Sharer | None" = None,
+    likert: Likert | None = None,
 ) -> PlaylistResult:
-    for old in delete_previous or []:
-        progress(0, n, "Deleting the previous all-time-wrapped playlist")
-        if await delete_playlist(session, old):
-            storage.forget_created_playlist(profile, old)
+    """Deletes the playlists in ``replace`` (the user agreed to overwrite them), then creates the new one."""
+    for old in replace or []:
+        progress(0, n, f"Replacing the old playlist “{name}”")
+        await delete_playlist(session, old)
+        storage.forget_created_playlist(profile, old)
     ids = list(analysis.top_tracks(n)["track_id"])
     result = await create_playlist_with_tracks(session, name, ids, progress)
-    storage.record_created_playlist(profile, result.playlist_id, result.added)
+    storage.record_created_playlist(profile, result.playlist_id, result.added, name)
+    if sharer is not None and likert is not None:
+        result.settings_shared = await asyncio.to_thread(sharer.share_settings, settings_snapshot(analysis, likert))
     return result

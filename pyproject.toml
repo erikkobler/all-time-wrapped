@@ -4,14 +4,13 @@ build-backend = "hatchling.build"
 
 [project]
 name = "all-time-wrapped"
-version = "0.2.1"
+version = "0.3.0"
 description = "Combine all your Spotify Wrapped playlists into one all-time ranking of songs and artists, and turn the top 100 into a playlist."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Erik Kobler" }]
 dependencies = [
-    "anthropic>=0.40",
     "playwright>=1.45",
     "pandas>=2.0",
     "numpy>=1.24",

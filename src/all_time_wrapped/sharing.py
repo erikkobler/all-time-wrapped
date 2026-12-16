@@ -25,7 +25,7 @@ from .storage import Storage
 
 log = logging.getLogger(__name__)
 
-CONSENT_VERSION = "2026-12-15"
+CONSENT_VERSION = "2026-12-16"  # changing the text below needs a new version: everyone is asked again
 
 
 def consent_text() -> dict:
@@ -33,19 +33,22 @@ def consent_text() -> dict:
     owner, contact = config.SHARE_OWNER, config.SHARE_CONTACT
     return {
         "version": CONSENT_VERSION,
-        "title": "Share your Wrapped data with the project?",
+        "title": "Share your Wrapped data for research?",
         "intro": (
-            f"{config.APP_NAME} is a private, non-commercial project by {owner}. If you agree, the Wrapped "
-            "playlists you are about to read are also sent to the project's database while they are being read, "
-            "for further analyses of how music taste develops over the years."
+            f"{config.APP_NAME} is a private, non-commercial project by {owner}. If you agree, the Wrapped playlists "
+            "you are about to read are also sent to the project's database while they are being read. They are used "
+            f"only for {owner}'s research projects, for example on how music taste develops over the years."
         ),
         "points": [
-            "What is sent: for each year, the rank, title, artists, album and Spotify track ID of each song, "
-            "a random ID created on this computer, and the date of your consent.",
-            "What is not sent: your Spotify login, name or e-mail address, your settings, or anything else from your computer.",
+            "What is sent: for each year, the rank, title, artists, album and Spotify track ID of each song; "
+            f"when you create a playlist with {config.APP_NAME}, the weights and formulas you chose, with date and time; "
+            "and the date of your consent.",
+            "Pseudonymised: everything is stored only under a random ID created on this computer – never with your name, "
+            "e-mail address or Spotify account. Nobody in the project can tell from the data who you are. Your Spotify "
+            "login and anything else from your computer are never sent.",
             f"Where: a database run for the project by the service provider Supabase on servers in the EU (Frankfurt). "
-            f"It is not public; only {owner} can see the data. "
-            "Results are only ever published in summarised form that does not show individual lists.",
+            f"It is not public; only {owner} can see the data. Results are only ever published in summarised form that "
+            "does not show individual lists.",
             f"How long: {config.SHARE_RETENTION}.",
             f"Sharing is voluntary: {config.APP_NAME} works exactly the same if you do not share. You can withdraw at any "
             "time with the button “Withdraw and delete my shared data” – everything sent under your random ID is then deleted.",
@@ -87,6 +90,9 @@ class ShareClient:
         ]
         return int(self._rpc("submit_playlist", {"p_id": participant_id, "p_token": token, "p_year": playlist.year, "p_entries": entries}))
 
+    def submit_settings(self, participant_id: str, token: str, settings: dict) -> bool:
+        return bool(self._rpc("submit_settings", {"p_id": participant_id, "p_token": token, "p_settings": settings}))
+
     def withdraw(self, participant_id: str, token: str) -> bool:
         return bool(self._rpc("withdraw_participant", {"p_id": participant_id, "p_token": token}))
 
@@ -108,6 +114,13 @@ class ShareClient:
             out.append((False, "Functions missing: run supabase/setup.sql in the SQL Editor"))
         else:
             out.append((False, f"Unexpected answer (HTTP {r.status_code}): {body[:200]}"))
+        r = self._http.post("/rpc/submit_settings", json={
+            "p_id": "00000000-0000-4000-8000-000000000000", "p_token": "check", "p_settings": {},
+        })
+        if r.status_code == 400 and "unknown participant" in r.text:
+            out.append((True, "Function for weights and formulas installed (0.3)"))
+        else:
+            out.append((False, "Function submit_settings missing: run the current supabase/setup.sql again"))
         r = self._http.get("/wrapped_entries", params={"select": "*", "limit": "1"})
         if r.status_code == 200:
             out.append((False, "DANGER: the table can be read with the public key – run supabase/setup.sql again"))
@@ -181,6 +194,18 @@ class Sharer:
                 if pl and self.upload(pl):
                     done += 1
         return done
+
+    def share_settings(self, settings: dict) -> bool:
+        """Sends the weights and formulas used for a playlist – only under the current consent text."""
+        current = self.storage.get_sharing(self.profile)
+        if not current or current["withdrawn_at"] or current["consent_version"] != CONSENT_VERSION:
+            return False
+        pid, token = self._ids
+        try:
+            return self.client.submit_settings(pid, token, settings)
+        except Exception as exc:  # noqa: BLE001 - e.g. setup.sql of 0.3 not run yet
+            log.warning("Sharing the settings failed: %s", exc)
+            return False
 
     def withdraw(self) -> bool:
         pid, token = self._ids

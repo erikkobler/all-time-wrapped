@@ -26,21 +26,9 @@
 </div>
 
 <main>
-  <!-- 1 Claude -->
-  <section class="card" id="sec-claude">
-    <h2><span class="step">1</span> Connect Claude</h2>
-    <p class="muted">Claude finds your Wrapped playlists among Spotify's search results. Your Anthropic API key stays in this
-      program's memory and is never saved. You can skip this: simple rules are used instead.</p>
-    <div class="row">
-      <input id="api-key" type="password" placeholder="Anthropic API key (sk-ant-…)" autocomplete="off" size="40">
-      <button id="btn-key">Connect</button>
-      <span id="claude-status" class="status"></span>
-    </div>
-  </section>
-
   <!-- 2 Spotify -->
   <section class="card" id="sec-spotify">
-    <h2><span class="step">2</span> Your Wrappeds from Spotify</h2>
+    <h2><span class="step">1</span> Your Wrappeds from Spotify</h2>
     <p class="muted">A separate browser window opens on this computer with Spotify's own login page. Sign in there —
       this app never sees your password. The songs are then stored permanently on this computer
       (<span id="data-path"></span>). Spotify is signed out after the playlist is created, after 30 idle minutes, or whenever you click “Sign out”.</p>
@@ -76,7 +64,7 @@
 
   <!-- 3 Taste -->
   <section class="card" id="sec-taste">
-    <h2><span class="step">3</span> Your taste</h2>
+    <h2><span class="step">2</span> Your taste</h2>
     <div id="questions"></div>
     <p id="mapping" class="muted mono"></p>
     <details>
@@ -89,8 +77,8 @@
 
   <!-- 4 Results -->
   <section class="card" id="sec-results">
-    <h2><span class="step">4</span> Results</h2>
-    <div id="no-data" class="muted">No data yet — read your Wrappeds in step 2.</div>
+    <h2><span class="step">3</span> Results <span id="results-updated" class="updated"></span></h2>
+    <div id="no-data" class="muted">No data yet — read your Wrappeds in step 1.</div>
     <div id="results" class="hidden">
       <div class="tabs">
         <button data-tab="t-songs" class="tab active">Top songs</button>
@@ -125,12 +113,15 @@
     </div>
   </section>
 
-  <!-- 5 Playlist -->
+  <!-- 4 Playlist -->
   <section class="card" id="sec-playlist">
-    <h2><span class="step">5</span> Create the playlist</h2>
-    <p>Puts your top <b id="pl-count">100</b> songs into a new <b>private</b> playlist “<span id="pl-name"></span>” on your Spotify account,
-      then signs out of Spotify.</p>
-    <label id="pl-prev-wrap" class="hidden"><input type="checkbox" id="pl-prev"> Delete the <span id="pl-prev-n"></span> earlier all-time-wrapped playlist(s) created by this app first</label>
+    <h2><span class="step">4</span> Create the playlist</h2>
+    <p>Puts your top <b id="pl-count">100</b> songs into a new <b>private</b> playlist on your Spotify account, with the
+      erk logo as its picture, then signs out of Spotify.</p>
+    <div class="row">
+      <label for="pl-name-input">Playlist name</label>
+      <input id="pl-name-input" size="32" maxlength="100">
+    </div>
     <div class="row">
       <button id="btn-playlist">Confirm and create playlist</button>
       <a href="/api/links.txt" target="_blank">or just get the song links</a>
@@ -138,6 +129,7 @@
     <p id="pl-result"></p>
   </section>
 </main>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 <div id="consent-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="consent-title">
   <div class="modal-box">
     <h3 id="consent-title"></h3>

@@ -89,6 +89,8 @@ def test_consent_text_names_owner_contact_and_rights(monkeypatch):
     text = " ".join(consent_text()["points"])
     assert "someone@example.org" in text and "Erik Kobler" in text
     assert "voluntary" in text and "Art. 6(1)(a) GDPR" in text and "Datenschutzbehörde" in text
+    assert "Pseudonymised" in text and "weights and formulas" in text
+    assert "research projects" in consent_text()["intro"]
 
 
 def test_sharing_is_off_until_configured(monkeypatch):
@@ -113,16 +115,35 @@ def _client_answering(status_rpc, body_rpc, status_table, body_table):
 
 def test_check_reports_a_correct_setup():
     ok = _client_answering(400, '{"code":"P0001","message":"unknown participant"}', 401, '{"message":"permission denied for table wrapped_entries"}')
-    assert all(flag for flag, _ in ok.check())
+    results = ok.check()
+    assert len(results) == 3 and all(flag for flag, _ in results)
 
 
 def test_check_finds_missing_setup_and_open_tables():
     missing = _client_answering(404, '{"message":"Could not find the function public.submit_playlist"}', 404, "")
-    assert [flag for flag, _ in missing.check()] == [False, False]
+    assert [flag for flag, _ in missing.check()] == [False, False, False]
     open_table = _client_answering(400, "unknown participant", 200, "[]")
-    assert "DANGER" in open_table.check()[1][1]
+    assert "DANGER" in open_table.check()[2][1]
 
 
 def test_rest_endpoint_url_is_accepted():
     client = ShareClient("https://proj.supabase.co/rest/v1/", "sb_publishable_abc")
     assert str(client._http.base_url).rstrip("/") == "https://proj.supabase.co/rest/v1"
+
+
+def test_settings_are_shared_only_under_the_current_consent(env):
+    from all_time_wrapped import sharing as sh
+
+    fake, storage, client = env
+    sharer = Sharer.consent(storage, "me", client)
+    assert sharer.share_settings({"params": {"decay": 0.9}}) is True
+    assert fake.settings[-1][1] == {"params": {"decay": 0.9}}
+    # someone who agreed to an older text is not covered for this
+    pid = storage.get_sharing("me")["participant_id"]
+    storage.set_sharing("me", pid, storage.get_sharing("me")["token"], "2026-12-15")
+    assert sharer.share_settings({"x": 1}) is False and len(fake.settings) == 1
+    assert sh.CONSENT_VERSION != "2026-12-15"
+    # withdrawal deletes them too
+    storage.set_sharing("me", pid, storage.get_sharing("me")["token"], sh.CONSENT_VERSION)
+    sharer.withdraw()
+    assert fake.settings == []
