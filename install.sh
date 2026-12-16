@@ -21,6 +21,10 @@ if ! command -v uv >/dev/null 2>&1; then
   fi
 fi
 
+# a copy that is still running would keep showing the old version
+pkill -f "all-time-wrapped web" 2>/dev/null || true
+pkill -f "all_time_wrapped.cli web" 2>/dev/null || true
+
 uv tool install --python 3.12 --force --reinstall --refresh "all-time-wrapped @ ${SRC}"
 BIN="$(uv tool dir --bin)"
 uv tool update-shell >/dev/null 2>&1 || true

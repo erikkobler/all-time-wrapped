@@ -89,3 +89,27 @@ def test_sharing_state_and_withdraw(client, monkeypatch):
     fake.online = True
     assert client.post("/api/share/withdraw").json()["ok"] is True
     assert fake.entries == {} and client.get("/api/state").json()["sharing"]["withdrawn_at"]
+
+
+def test_pages_are_never_served_stale(client):
+    from all_time_wrapped import __version__
+
+    r = client.get("/")
+    assert r.headers["cache-control"] == "no-cache"
+    assert f'/static/app.js?v={__version__}' in r.text and f'/static/style.css?v={__version__}' in r.text
+    assert client.get(f"/static/app.js?v={__version__}").headers["cache-control"] == "no-cache"
+    assert client.get("/api/state").json()["version"] == __version__
+
+
+def test_second_start_detects_older_running_version(monkeypatch, capsys):
+    from all_time_wrapped import __version__
+    from all_time_wrapped.web import app as webapp
+
+    opened = []
+    monkeypatch.setattr(webapp, "_port_in_use", lambda port: True)
+    monkeypatch.setattr(webapp.webbrowser, "open", opened.append)
+    monkeypatch.setattr(webapp, "_running_version", lambda url: None)  # 0.1.0/0.2.0 report no version
+    assert webapp.serve(port=9999) == 1 and not opened
+    assert "older version" in capsys.readouterr().out
+    monkeypatch.setattr(webapp, "_running_version", lambda url: __version__)
+    assert webapp.serve(port=9999) == 0 and opened == ["http://127.0.0.1:9999/"]

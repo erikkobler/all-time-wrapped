@@ -20,6 +20,11 @@
         }
     }
 
+    # a copy that is still running would keep showing the old version
+    Get-CimInstance Win32_Process |
+        Where-Object { $_.CommandLine -match 'all-time-wrapped(\.exe)?"?\s+web|all_time_wrapped\.cli\s+web' } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+
     uv tool install --python 3.12 --force --reinstall --refresh "all-time-wrapped @ $src"
     if ($LASTEXITCODE -ne 0) { throw "Installing all-time-wrapped failed (see the messages above)." }
     $bin = (uv tool dir --bin | Out-String).Trim()
