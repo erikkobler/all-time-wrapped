@@ -20,11 +20,11 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .. import config
+from .. import __version__, config
 from ..llm import ClaudeHelper
 from ..models import parse_playlist_id
 from ..params import QUESTIONS, Likert, ScoreParams, describe_mapping, likert_to_params
@@ -185,9 +185,24 @@ class PlaylistIn(BaseModel):
 
 
 # ---------------------------------------------------------------------- routes
+NO_CACHE = {"Cache-Control": "no-cache"}  # always ask the app for the current version of the page
+
+
+@app.middleware("http")
+async def no_stale_pages(request, call_next):
+    """After an update the browser must not keep showing the old page from its cache."""
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 @app.get("/")
-def index() -> FileResponse:
-    return FileResponse(STATIC / "index.html")
+def index() -> HTMLResponse:
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    for asset in ("/static/app.js", "/static/style.css"):
+        page = page.replace(f'"{asset}"', f'"{asset}?v={__version__}"')
+    return HTMLResponse(page, headers=NO_CACHE)
 
 
 @app.get("/plotly.min.js")
@@ -207,6 +222,7 @@ def get_state() -> dict:
     with st._lock:
         job = asdict(st.job)
     return {
+        "version": __version__,
         "profile": st.profile,
         "profiles": st.storage.list_profiles(),
         "claude": {"connected": st.claude is not None, "model": st.claude.model if st.claude else config.CLAUDE_MODEL},
@@ -446,11 +462,29 @@ def _port_in_use(port: int) -> bool:
         return sock.connect_ex((config.WEB_HOST, port)) == 0
 
 
+def _running_version(url: str) -> str | None:
+    import json
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(url + "api/state", timeout=3) as r:
+            return json.load(r).get("version")
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def serve(port: int = config.WEB_PORT, open_browser: bool = True) -> int:
     import uvicorn
 
     url = f"http://{config.WEB_HOST}:{port}/"
     if _port_in_use(port):
+        running = _running_version(url)
+        if running != __version__:
+            print(
+                f"An older version of {config.APP_NAME} ({running or 'before 0.2.1'}) is still running.\n"
+                "Close the window in which it runs (or restart the computer), then start it again."
+            )
+            return 1
         # already running (e.g. the desktop shortcut was double-clicked twice): just show it
         print(f"{config.APP_NAME} is already running at {url}")
         if open_browser:
